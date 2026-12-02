@@ -144,9 +144,13 @@ export function useSaveSystem({ state, setters, logPush }: UseSaveSystemOptions)
 
   // Keep refs to current state for the visibility-change handler
   const stateRef = useRef(state);
+  const canPersist = useRef(false);
   stateRef.current = state;
 
   const silentSave = useCallback(() => {
+    // Never rotate an unreadable autosave over the good backup while recovery is open.
+    if (!canPersist.current) return false;
+
     const gameState = {
       player: stateRef.current.player,
       gates: stateRef.current.gates,
@@ -167,11 +171,11 @@ export function useSaveSystem({ state, setters, logPush }: UseSaveSystemOptions)
     }
     localStorage.setItem("hunters-path-autosave", JSON.stringify(gameState));
     localStorage.setItem("hunters-path-save", JSON.stringify(gameState));
+    return true;
   }, []);
 
   const saveGame = useCallback(() => {
-    silentSave();
-    logPush("Game saved successfully!");
+    if (silentSave()) logPush("Game saved successfully!");
   }, [silentSave, logPush]);
 
   const exportSave = useCallback(() => {
@@ -341,8 +345,9 @@ export function useSaveSystem({ state, setters, logPush }: UseSaveSystemOptions)
 
   // Load game on startup
   useEffect(() => {
+    canPersist.current = false;
     const raw = localStorage.getItem("hunters-path-autosave");
-    if (raw) {
+    if (raw !== null) {
       let gameState: any;
       try {
         gameState = JSON.parse(raw);
@@ -433,28 +438,17 @@ export function useSaveSystem({ state, setters, logPush }: UseSaveSystemOptions)
       } catch (error) {
         console.error("[save-recovery] Failed to apply auto-save:", error);
         setShowRecovery(true);
+        return;
       }
     }
+    canPersist.current = true;
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Debounced auto-save: persists within 1s of any state change.
   useEffect(() => {
-    const timer = setTimeout(() => {
-      const gameState = {
-        player, gates, gold, gameTime, daily,
-        lastSaved: new Date().toISOString(),
-        saveVersion: SAVE_VERSION,
-      };
-      // Rotating backup
-      try {
-        const prev = localStorage.getItem("hunters-path-autosave");
-        if (prev) localStorage.setItem("hunters-path-backup", prev);
-      } catch { /* best-effort */ }
-      localStorage.setItem("hunters-path-autosave", JSON.stringify(gameState));
-      localStorage.setItem("hunters-path-save", JSON.stringify(gameState));
-    }, 1000);
+    const timer = setTimeout(silentSave, 1000);
     return () => clearTimeout(timer);
-  }, [player, gates, gold, daily, gameTime]);
+  }, [player, gates, gold, daily, gameTime, silentSave]);
 
   // Save immediately when user switches away or closes the PWA
   useEffect(() => {
