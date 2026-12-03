@@ -20,6 +20,25 @@ export function safeParse<T = unknown>(key: string): T | null {
   }
 }
 
+const GAME_SAVE_KEYS = [
+  "hunters-path-autosave",
+  "hunters-path-save",
+  "hunters-path-backup",
+];
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function hasImportablePlayer(raw: string): boolean {
+  try {
+    const save: unknown = JSON.parse(raw);
+    return isRecord(save) && isRecord(save.player);
+  } catch {
+    return false;
+  }
+}
+
 const rand = (min: number, max: number) =>
   Math.floor(Math.random() * (max - min + 1)) + min;
 
@@ -209,10 +228,24 @@ export function useSaveSystem({ state, setters, logPush }: UseSaveSystemOptions)
       const reader = new FileReader();
       reader.onload = (ev) => {
         try {
-          const data = JSON.parse(ev.target?.result as string);
-          if (!data["hunters-path-autosave"]) {
+          const data: unknown = JSON.parse(ev.target?.result as string);
+          if (!isRecord(data) || !data["hunters-path-autosave"]) {
             alert("Invalid save file: missing autosave data.");
             return;
+          }
+          // Exports store raw localStorage strings. Check every entry that
+          // would be written before showing confirmation or replacing a slot.
+          const entries: [string, string][] = [];
+          for (const [key, value] of Object.entries(data)) {
+            if (!key.startsWith("hunters-path-")) continue;
+            if (
+              typeof value !== "string" ||
+              (GAME_SAVE_KEYS.includes(key) && !hasImportablePlayer(value))
+            ) {
+              alert("Invalid save file: damaged save data.");
+              return;
+            }
+            entries.push([key, value]);
           }
           if (
             !window.confirm(
@@ -220,10 +253,8 @@ export function useSaveSystem({ state, setters, logPush }: UseSaveSystemOptions)
             )
           )
             return;
-          for (const [key, value] of Object.entries(data)) {
-            if (key.startsWith("hunters-path-")) {
-              localStorage.setItem(key, value as string);
-            }
+          for (const [key, value] of entries) {
+            localStorage.setItem(key, value);
           }
           window.location.reload();
         } catch {

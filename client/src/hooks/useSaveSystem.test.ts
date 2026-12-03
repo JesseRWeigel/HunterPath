@@ -1,4 +1,4 @@
-import { act, renderHook } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createInitialPlayer } from "@/lib/game/gameLogic";
 import { initialGameTime } from "@/lib/game/questSystem";
@@ -116,5 +116,77 @@ describe("save recovery", () => {
 
     act(() => result.current.saveGame());
     expect(logPush).toHaveBeenCalledWith("Game saved successfully!");
+  });
+});
+
+describe("save import preflight", () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
+
+  async function chooseImport(data: Record<string, unknown>) {
+    const click = vi.spyOn(HTMLInputElement.prototype, "click").mockImplementation(function (this: HTMLInputElement) {
+      const file = new File([JSON.stringify(data)], "hunter-save.json", { type: "application/json" });
+      Object.defineProperty(this, "files", { value: [file] });
+      this.dispatchEvent(new Event("change"));
+    });
+    const { result } = renderSaveSystem();
+    act(() => result.current.importSave());
+    expect(click).toHaveBeenCalledOnce();
+  }
+
+  it.each([
+    ["unparseable nested JSON", "{"],
+    ["missing nested player", JSON.stringify({ gold: 123 })],
+    ["non-string nested autosave", { player: createInitialPlayer() }],
+  ])("rejects %s before confirming or overwriting local progress", async (_reason, bad) => {
+    const good = JSON.stringify({ player: createInitialPlayer(), gold: 123 });
+    localStorage.setItem(AUTOSAVE, good);
+    localStorage.setItem(SAVE, good);
+    localStorage.setItem(BACKUP, good);
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    const alert = vi.spyOn(window, "alert").mockImplementation(() => {});
+
+    await chooseImport({ [AUTOSAVE]: bad, [SAVE]: "invalid", [BACKUP]: "invalid" });
+
+    await waitFor(() => expect(alert.mock.calls.length + confirm.mock.calls.length).toBe(1));
+    expect(alert).toHaveBeenCalledOnce();
+    expect(confirm).not.toHaveBeenCalled();
+    expect(localStorage.getItem(AUTOSAVE)).toBe(good);
+    expect(localStorage.getItem(SAVE)).toBe(good);
+    expect(localStorage.getItem(BACKUP)).toBe(good);
+  });
+
+  it.each([SAVE, BACKUP])("rejects malformed %s even with a valid autosave", async (slot) => {
+    const good = JSON.stringify({ player: createInitialPlayer(), gold: 123 });
+    const proposed = JSON.stringify({ player: createInitialPlayer(), gold: 321 });
+    localStorage.setItem(AUTOSAVE, good);
+    localStorage.setItem(slot, good);
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    const alert = vi.spyOn(window, "alert").mockImplementation(() => {});
+
+    await chooseImport({ [AUTOSAVE]: proposed, [slot]: "null" });
+
+    await waitFor(() => expect(alert.mock.calls.length + confirm.mock.calls.length).toBe(1));
+    expect(alert).toHaveBeenCalledOnce();
+    expect(confirm).not.toHaveBeenCalled();
+    expect(localStorage.getItem(AUTOSAVE)).toBe(good);
+    expect(localStorage.getItem(slot)).toBe(good);
+  });
+
+  it.each([{}, { saveVersion: 1 }])("still asks before loading valid export metadata %j", async (metadata) => {
+    const good = JSON.stringify({ player: createInitialPlayer(), gold: 123 });
+    localStorage.setItem(AUTOSAVE, good);
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const alert = vi.spyOn(window, "alert").mockImplementation(() => {});
+    const proposed = JSON.stringify({ player: createInitialPlayer(), gold: 321, ...metadata });
+
+    await chooseImport({ [AUTOSAVE]: proposed, [SAVE]: proposed, [BACKUP]: proposed, "hunters-path-setting": "enabled" });
+
+    await waitFor(() => expect(confirm).toHaveBeenCalledOnce());
+    expect(alert).not.toHaveBeenCalled();
+    expect(localStorage.getItem(AUTOSAVE)).toBe(good);
   });
 });
