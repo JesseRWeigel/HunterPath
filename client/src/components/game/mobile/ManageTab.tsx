@@ -17,7 +17,7 @@ interface ManageTabProps {
   onUseRune: (itemId: string) => void;
   onSave: () => void;
   onLoad: () => void;
-  onRebirth: () => void;
+  onRequestRebirth: () => void;
   onReset: () => void;
   onSetSoundEnabled: (v: boolean) => void;
   onSetMusicEnabled: (v: boolean) => void;
@@ -64,7 +64,7 @@ export function ManageTab({
   soundEnabled, musicEnabled, volume,
   onAllocateStat, onTrain, onBuyItem,
   onEquipItem, onUnequipItem, onUseRune,
-  onSave, onLoad, onRebirth, onReset,
+  onSave, onLoad, onRequestRebirth, onReset,
   onSetSoundEnabled, onSetMusicEnabled, onSetVolume,
 }: ManageTabProps) {
   const hasPoints = (player.points ?? 0) > 0;
@@ -289,7 +289,7 @@ export function ManageTab({
           {/* Rebirth */}
           {(player.level ?? 0) >= 50 && (
             <button
-              onClick={onRebirth}
+              onClick={onRequestRebirth}
               className="w-full bg-amber-900/50 border border-amber-700 rounded-lg py-3 text-sm text-amber-300 font-semibold active:bg-amber-900"
             >
               ⚡ Rebirth  (Level {player.level})

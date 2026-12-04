@@ -1122,6 +1122,16 @@ export default function HuntersPath() {
   const BossComp = running ? BOSS_COMPONENTS[running.gate.rank as BossRank] : null;
 
 
+  const rebirthModal = (
+    <RebirthModal
+      open={rebirthModalOpen}
+      onOpenChange={setRebirthModalOpen}
+      onConfirm={handleRebirth}
+      playerLevel={player.level}
+      rebirthCount={player.rebirths}
+    />
+  );
+
   if (isMobile) {
     return (
       <>
@@ -1148,7 +1158,7 @@ export default function HuntersPath() {
         onDismissResult={dismissCombatResult}
         onAllocateStat={(stat, amount) => allocate(stat as keyof Player["stats"], amount)}
         onForfeitDaily={forfeitDaily}
-        onRebirth={handleRebirth}
+        onRequestRebirth={() => setRebirthModalOpen(true)}
         onReset={resetGame}
         onSave={saveGame}
         onLoad={loadGame}
@@ -1169,8 +1179,6 @@ export default function HuntersPath() {
         onSetVolume={setVolume}
         spiritBindingState={spiritBindingState}
         levelUpState={levelUpState}
-        rebirthModalOpen={rebirthModalOpen}
-        onSetRebirthModalOpen={setRebirthModalOpen}
         prestigeUpgrades={prestigeUpgrades}
         modalOverlay={
           <>
@@ -1453,59 +1461,8 @@ export default function HuntersPath() {
               </div>
             )}
 
-            {/* Rebirth Modal */}
-            {rebirthModalOpen && (
-              <Dialog open={rebirthModalOpen} onOpenChange={setRebirthModalOpen}>
-                <DialogContent>
-                  <DialogHeader>
-                    <DialogTitle>⚡ Rebirth</DialogTitle>
-                    <DialogDescription>
-                      Reset your progress to gain permanent bonuses!
-                    </DialogDescription>
-                  </DialogHeader>
-                  <div className="space-y-4 py-4">
-                    <div className="bg-red-900/20 border border-red-500/30 p-3 rounded-lg">
-                      <p className="text-red-400 font-bold">⚠️ This will reset:</p>
-                      <ul className="text-red-300 text-sm mt-2 space-y-1">
-                        <li>• All gold (₲)</li>
-                        <li>• All keys</li>
-                        <li>• All gates cleared</li>
-                        <li>• Fatigue</li>
-                      </ul>
-                    </div>
-                    <div className="bg-green-900/20 border border-green-500/30 p-3 rounded-lg">
-                      <p className="text-green-400 font-bold">✅ You will keep:</p>
-                      <ul className="text-green-300 text-sm mt-2 space-y-1">
-                        <li>• Your level ({player.level})</li>
-                        <li>• All allocated stats</li>
-                        <li>• Your Spirit Legion</li>
-                      </ul>
-                    </div>
-                    <div className="bg-purple-900/20 border border-purple-500/30 p-3 rounded-lg text-center">
-                      <p className="text-purple-400 font-bold">🎁 You will gain:</p>
-                      <p className="text-2xl font-bold text-purple-300">
-                        +{Math.floor(player.level * 10 * (1 + player.rebirths * 0.5))} Prestige Points
-                      </p>
-                      <p className="text-purple-400">+{(player.rebirths + 1) * 15}% Power Bonus</p>
-                    </div>
-                  </div>
-                  <DialogFooter>
-                    <button
-                      onClick={() => setRebirthModalOpen(false)}
-                      className="px-4 py-2 bg-zinc-700 text-white rounded hover:bg-zinc-600"
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      onClick={handleRebirth}
-                      className="px-4 py-2 bg-purple-600 text-white rounded hover:bg-purple-500 font-bold"
-                    >
-                      Confirm Rebirth
-                    </button>
-                  </DialogFooter>
-                </DialogContent>
-              </Dialog>
-            )}
+            {rebirthModal}
+
           </>
         }
       />
@@ -3611,63 +3568,7 @@ export default function HuntersPath() {
         </div>
       )}
 
-      {/* Rebirth Modal */}
-      {rebirthModalOpen && (
-        <Dialog open={rebirthModalOpen} onOpenChange={setRebirthModalOpen}>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>⚡ Rebirth</DialogTitle>
-              <DialogDescription>
-                Reset your progress to gain permanent bonuses!
-              </DialogDescription>
-            </DialogHeader>
-
-            <div className="space-y-4 py-4">
-              <div className="bg-red-900/20 border border-red-500/30 p-3 rounded-lg">
-                <p className="text-red-400 font-bold">⚠️ This will reset:</p>
-                <ul className="text-red-300 text-sm mt-2 space-y-1">
-                  <li>• All gold (₲)</li>
-                  <li>• All keys</li>
-                  <li>• All gates cleared</li>
-                  <li>• Fatigue</li>
-                </ul>
-              </div>
-
-              <div className="bg-green-900/20 border border-green-500/30 p-3 rounded-lg">
-                <p className="text-green-400 font-bold">✅ You will keep:</p>
-                <ul className="text-green-300 text-sm mt-2 space-y-1">
-                  <li>• Your level ({player.level})</li>
-                  <li>• All allocated stats</li>
-                  <li>• Your Spirit Legion</li>
-                </ul>
-              </div>
-
-              <div className="bg-purple-900/20 border border-purple-500/30 p-3 rounded-lg text-center">
-                <p className="text-purple-400 font-bold">🎁 You will gain:</p>
-                <p className="text-2xl font-bold text-purple-300">
-                  +{Math.floor(player.level * 10 * (1 + player.rebirths * 0.5))} Prestige Points
-                </p>
-                <p className="text-purple-400">+{(player.rebirths + 1) * 15}% Power Bonus</p>
-              </div>
-            </div>
-
-            <DialogFooter>
-              <button
-                onClick={() => setRebirthModalOpen(false)}
-                className="px-4 py-2 bg-zinc-700 text-white rounded hover:bg-zinc-600"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleRebirth}
-                className="px-4 py-2 bg-purple-600 text-white rounded hover:bg-purple-500 font-bold"
-              >
-                Confirm Rebirth
-              </button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
-      )}
+      {rebirthModal}
 
       {/* Offline Progress Modal */}
       {offlineGains?.show && (

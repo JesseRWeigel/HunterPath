@@ -26,10 +26,12 @@ export function RebirthModal({ open, onOpenChange, onConfirm, playerLevel, rebir
           <div className="bg-red-900/20 border border-red-500/30 p-3 rounded-lg">
             <p className="text-red-400 font-bold">⚠️ This will reset:</p>
             <ul className="text-red-300 text-sm mt-2 space-y-1">
-              <li>• All gold (₲)</li>
+              <li>• Gold returns to the starting amount</li>
               <li>• All keys</li>
-              <li>• All gates cleared</li>
+              <li>• Current gate progress</li>
               <li>• Fatigue</li>
+              <li>• Unequipped inventory</li>
+              <li>• Experience toward the next level</li>
             </ul>
           </div>
 
@@ -39,6 +41,7 @@ export function RebirthModal({ open, onOpenChange, onConfirm, playerLevel, rebir
               <li>• Your level ({playerLevel})</li>
               <li>• All allocated stats</li>
               <li>• Your Spirit Legion</li>
+              <li>• Equipped gear</li>
             </ul>
           </div>
 
