@@ -30,7 +30,7 @@ export interface MobileLayoutProps {
   onDismissResult: () => void;
   onAllocateStat: (stat: string, amount?: number) => void;
   onForfeitDaily: () => void;
-  onRebirth: () => void;
+  onRequestRebirth: () => void;
   onReset: () => void;
   onSave: () => void;
   onLoad: () => void;
@@ -46,8 +46,6 @@ export interface MobileLayoutProps {
   // modal state
   spiritBindingState: any;
   levelUpState: any;
-  rebirthModalOpen: boolean;
-  onSetRebirthModalOpen: (v: boolean) => void;
   // extra
   prestigeUpgrades: Record<string, number>;
   // modal overlays
@@ -116,7 +114,7 @@ export function MobileLayout(props: MobileLayoutProps) {
             onUseRune={props.onUseRune}
             onSave={props.onSave}
             onLoad={props.onLoad}
-            onRebirth={props.onRebirth}
+            onRequestRebirth={props.onRequestRebirth}
             onReset={props.onReset}
             onSetSoundEnabled={props.onSetSoundEnabled}
             onSetMusicEnabled={props.onSetMusicEnabled}
