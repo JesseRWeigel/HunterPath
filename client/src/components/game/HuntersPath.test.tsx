@@ -90,3 +90,49 @@ it("keeps the desktop confirmation and lists the same costs", async () => {
   expect(screen.queryByRole("dialog", { name: /rebirth/i })).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Rebirth" })).toBeInTheDocument();
 });
+
+it.each([
+  { mobile: true, level: 50, gold: 321, cost: 250 },
+  { mobile: false, level: 1, gold: 25, cost: 10 },
+])("shows and charges the real gate refresh price on mobile=$mobile", async ({ mobile, level, gold, cost }) => {
+  vi.stubGlobal("matchMedia", vi.fn(() => ({
+    matches: mobile,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  })));
+  localStorage.setItem("hunters-path-autosave", JSON.stringify({
+    player: { ...createInitialPlayer(), level },
+    gold,
+  }));
+
+  const user = userEvent.setup();
+  render(<HuntersPath />);
+  const refresh = screen.getByRole("button", { name: `Refresh${mobile ? "" : " Gates"} (${cost}₲)` });
+
+  expect(refresh).toBeEnabled();
+  await user.click(refresh);
+  const remainingGold = gold - cost;
+  const balance = mobile
+    ? screen.getByText(`₲${remainingGold}`, { exact: true })
+    : screen.getByText((_, element) =>
+        element?.tagName === "SPAN" &&
+        element.textContent === String(remainingGold) &&
+        element.nextElementSibling?.textContent === "₲"
+      );
+  expect(balance).toBeInTheDocument();
+  if (gold - cost < cost) expect(refresh).toBeDisabled();
+});
+
+it("disables desktop gate refresh when the level-scaled cost exceeds the balance", () => {
+  vi.stubGlobal("matchMedia", vi.fn(() => ({
+    matches: false,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  })));
+  localStorage.setItem("hunters-path-autosave", JSON.stringify({
+    player: { ...createInitialPlayer(), level: 50 },
+    gold: 249,
+  }));
+  render(<HuntersPath />);
+  expect(screen.getByRole("button", { name: "Refresh Gates (250₲)" })).toBeDisabled();
+});

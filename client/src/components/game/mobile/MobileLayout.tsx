@@ -25,6 +25,8 @@ export interface MobileLayoutProps {
   onStartGate: (gate: any) => void;
   onRest: () => void;
   onUseKey: () => void;
+  refreshCost: number;
+  canRefreshGates: boolean;
   onRefreshGates: () => void;
   onUsePotion: (itemId: string) => void;
   onDismissResult: () => void;
@@ -93,6 +95,8 @@ export function MobileLayout(props: MobileLayoutProps) {
             onStartGate={props.onStartGate}
             onRest={props.onRest}
             onUseKey={props.onUseKey}
+            refreshCost={props.refreshCost}
+            canRefreshGates={props.canRefreshGates}
             onRefreshGates={props.onRefreshGates}
             onUsePotion={props.onUsePotion}
             onDismissResult={props.onDismissResult}
