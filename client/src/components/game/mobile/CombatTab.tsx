@@ -19,6 +19,8 @@ interface CombatTabProps {
   onStartGate: (gate: any) => void;
   onRest: () => void;
   onUseKey: () => void;
+  refreshCost: number;
+  canRefreshGates: boolean;
   onRefreshGates: () => void;
   onUsePotion: (itemId: string) => void;
   onDismissResult: () => void;
@@ -39,7 +41,7 @@ function HpBar({ current, max, color }: { current: number; max: number; color: s
 export function CombatTab({
   player, playerPower, gates, running, combatResult, combatLog,
   autoDungeon, onToggleAuto, onStartGate, onRest, onUseKey,
-  onRefreshGates, onUsePotion, onDismissResult,
+  refreshCost, canRefreshGates, onRefreshGates, onUsePotion, onDismissResult,
 }: CombatTabProps) {
   const inRun = Boolean(running);
   const potions = (player.inv ?? []).filter((i: any) => i.type === "potion" || i.id?.includes("potion"));
@@ -117,10 +119,10 @@ export function CombatTab({
           </button>
           <button
             onClick={onRefreshGates}
-            disabled={inRun}
+            disabled={!canRefreshGates}
             className="flex-1 rounded-lg py-2.5 text-xs font-semibold bg-zinc-800 text-zinc-300 disabled:opacity-40"
           >
-            Refresh
+            Refresh ({refreshCost}₲)
           </button>
           {potions.length > 0 && (
             <button

@@ -406,7 +406,7 @@ export default function HuntersPath() {
   const {
     combatLog, setCombatLog, bossIntro,
     autoDungeon, setAutoDungeon, inRun,
-    startGate, skipBossIntro, dismissCombatResult, refreshGates,
+    startGate, skipBossIntro, dismissCombatResult, refreshGates, refreshCost,
     beginCombat,
   } = useCombatEngine({
     player, setPlayer, gates, setGates, gold, setGold, pPower, prestigeUpgrades,
@@ -1153,6 +1153,8 @@ export default function HuntersPath() {
         onStartGate={startGate}
         onRest={rest}
         onUseKey={useKey}
+        refreshCost={refreshCost}
+        canRefreshGates={!inRun && gold >= refreshCost}
         onRefreshGates={refreshGates}
         onUsePotion={usePotion}
         onDismissResult={dismissCombatResult}
@@ -1821,9 +1823,9 @@ export default function HuntersPath() {
                   <i className="fas fa-key mr-2"></i>
                   Use Key ({player.keys})
                 </Btn>
-                <Btn onClick={refreshGates} disabled={gold < 90 || inRun}>
+                <Btn onClick={refreshGates} disabled={gold < refreshCost || inRun}>
                   <i className="fas fa-sync-alt mr-2"></i>
-                  Refresh Gates (90¢)
+                  Refresh Gates ({refreshCost}₲)
                 </Btn>
                 <Btn onClick={saveGame} disabled={inRun}>
                   <i className="fas fa-save mr-2"></i>

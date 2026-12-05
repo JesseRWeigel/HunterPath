@@ -515,10 +515,12 @@ export function useCombatEngine({
     playMusic("ambient_music"); // Resume ambient music after combat
   }
 
+  const refreshCost = gateRefreshCost(player.level);
+
   // Refresh gate pool
   function refreshGates() {
     if (inRun) return;
-    const cost = gateRefreshCost(player.level);
+    const cost = refreshCost;
     if (gold < cost) {
       logPush(`Not enough gold. Need ${cost}₲ to refresh gates.`);
       return;
@@ -592,7 +594,7 @@ export function useCombatEngine({
     startGate,
     skipBossIntro,
     dismissCombatResult,
-    refreshGates,
+    refreshGates, refreshCost,
     beginCombat,
     combatDamageDealtRef,
     combatDamageTakenRef,
