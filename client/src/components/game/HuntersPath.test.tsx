@@ -136,3 +136,16 @@ it("disables desktop gate refresh when the level-scaled cost exceeds the balance
   render(<HuntersPath />);
   expect(screen.getByRole("button", { name: "Refresh Gates (250₲)" })).toBeDisabled();
 });
+
+it.each([
+  { gold: 0, expected: 0 },
+  { gold: undefined, expected: 50 },
+])("restores an autosaved gold balance of $gold as $expected", ({ gold, expected }) => {
+  localStorage.setItem("hunters-path-autosave", JSON.stringify({
+    player: createInitialPlayer(),
+    gold,
+  }));
+  render(<HuntersPath />);
+
+  expect(screen.getByText(`₲${expected}`)).toBeInTheDocument();
+});
