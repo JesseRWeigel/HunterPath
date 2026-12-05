@@ -406,7 +406,7 @@ export function useSaveSystem({ state, setters, logPush }: UseSaveSystemOptions)
         migrateGateNames(loadedGates);
         setGates(loadedGates);
 
-        setGold(gameState.gold || 50);
+        setGold(gameState.gold ?? 50);
         setGameTime(gameState.gameTime || initialGameTime());
         setDaily(
           gameState.daily || {
