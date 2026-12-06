@@ -26,6 +26,8 @@ const BACKUP_KEY = "hunters-path-backup";
 // Older builds wrote the legacy key on every autosave. Only this new key
 // documents that the player deliberately made a checkpoint.
 const CHECKPOINT_KEY = "hunters-path-checkpoint";
+// Internal, deliberately outside the portable "hunters-path-" namespace.
+const IMPORT_GENERATION_KEY = "hunterpath-import-generation";
 const GAME_SAVE_KEYS = [AUTOSAVE_KEY, LEGACY_SAVE_KEY, BACKUP_KEY, CHECKPOINT_KEY];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -166,11 +168,31 @@ export function useSaveSystem({ state, setters, logPush }: UseSaveSystemOptions)
   // Keep refs to current state for the visibility-change handler
   const stateRef = useRef(state);
   const canPersist = useRef(false);
+  const generationAtLoad = useRef<string | null>(null);
+  const staleImportNotified = useRef(false);
+  const logPushRef = useRef(logPush);
   stateRef.current = state;
+  logPushRef.current = logPush;
+
+  const canWriteGame = useCallback((manual = false) => {
+    if (!canPersist.current) return false;
+    try {
+      // Check synchronously: the storage event can be delayed in a background tab.
+      if (localStorage.getItem(IMPORT_GENERATION_KEY) === generationAtLoad.current) return true;
+      if (manual || !staleImportNotified.current) {
+        staleImportNotified.current = true;
+        logPushRef.current("A save was imported in another tab. To continue saving, reload this tab.");
+      }
+    } catch (error) {
+      console.warn("[save-recovery] Failed to read import generation:", error);
+      if (manual) logPushRef.current("Could not verify browser storage. Your previous checkpoint was kept.");
+    }
+    return false;
+  }, []);
 
   const silentSave = useCallback(() => {
     // Never rotate an unreadable autosave over the good backup while recovery is open.
-    if (!canPersist.current) return false;
+    if (!canWriteGame()) return false;
 
     const gameState = {
       player: stateRef.current.player,
@@ -198,10 +220,10 @@ export function useSaveSystem({ state, setters, logPush }: UseSaveSystemOptions)
       console.warn("[save-recovery] Failed to write autosave:", error);
       return false;
     }
-  }, []);
+  }, [canWriteGame]);
 
   const saveGame = useCallback(() => {
-    if (!canPersist.current) return;
+    if (!canWriteGame(true)) return;
     const serialized = silentSave();
     if (serialized) {
       try {
@@ -213,7 +235,7 @@ export function useSaveSystem({ state, setters, logPush }: UseSaveSystemOptions)
       }
     }
     logPush("Could not save a manual checkpoint. Your previous checkpoint was kept.");
-  }, [silentSave, logPush]);
+  }, [canWriteGame, silentSave, logPush]);
 
   const exportSave = useCallback(() => {
     const data: Record<string, string> = {};
@@ -267,7 +289,7 @@ export function useSaveSystem({ state, setters, logPush }: UseSaveSystemOptions)
           }
           if (
             !window.confirm(
-              "This will overwrite your current save. Are you sure?"
+              "This will overwrite your current save. Reload any other open game tabs after importing. Continue?"
             )
           )
             return;
@@ -277,6 +299,10 @@ export function useSaveSystem({ state, setters, logPush }: UseSaveSystemOptions)
           for (const key of GAME_SAVE_KEYS) {
             if (!entries.some(([entryKey]) => entryKey === key)) entries.push([key, null]);
           }
+          // Include the notification marker in the same best-effort rollback.
+          // Write it last so old tabs see it after the new slots are installed.
+          const generation = crypto.getRandomValues(new Uint32Array(4)).join("-");
+          entries.push([IMPORT_GENERATION_KEY, generation]);
           const previous = new Map(entries.map(([key]) => [key, localStorage.getItem(key)]));
           const applied: [string, string | null][] = [];
           try {
@@ -446,6 +472,7 @@ export function useSaveSystem({ state, setters, logPush }: UseSaveSystemOptions)
   // Load game on startup
   useEffect(() => {
     canPersist.current = false;
+    generationAtLoad.current = localStorage.getItem(IMPORT_GENERATION_KEY);
     const raw = localStorage.getItem(AUTOSAVE_KEY) ?? localStorage.getItem(LEGACY_SAVE_KEY);
     if (raw !== null) {
       let gameState: any;

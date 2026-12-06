@@ -8,6 +8,7 @@ const AUTOSAVE = "hunters-path-autosave";
 const SAVE = "hunters-path-save";
 const CHECKPOINT = "hunters-path-checkpoint";
 const BACKUP = "hunters-path-backup";
+const IMPORT_GENERATION = "hunterpath-import-generation";
 
 function renderSaveSystem(gold = 50) {
   const logPush = vi.fn();
@@ -335,6 +336,61 @@ describe("save import preflight", () => {
     await chooseImport({ [AUTOSAVE]: autosave, [CHECKPOINT]: checkpoint });
     await waitFor(() => expect(localStorage.getItem(CHECKPOINT)).toBe(checkpoint));
     expect(localStorage.getItem(AUTOSAVE)).toBe(autosave);
+  });
+
+  it("protects imported game slots from a tab that was already open", async () => {
+    const older = JSON.stringify({ player: createInitialPlayer(), gold: 123 });
+    const imported = JSON.stringify({ player: createInitialPlayer(), gold: 321 });
+    const checkpoint = JSON.stringify({ player: createInitialPlayer(), gold: 456 });
+    localStorage.setItem(AUTOSAVE, older);
+    const stale = renderSaveSystem(123);
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+
+    await chooseImport({
+      [AUTOSAVE]: imported, [CHECKPOINT]: checkpoint, [BACKUP]: older,
+      [IMPORT_GENERATION]: "external-marker",
+    });
+
+    await waitFor(() => expect(localStorage.getItem(AUTOSAVE)).toBe(imported));
+    act(() => document.dispatchEvent(new Event("visibilitychange")));
+    act(() => stale.result.current.saveGame());
+    expect(localStorage.getItem(AUTOSAVE)).toBe(imported);
+    expect(localStorage.getItem(CHECKPOINT)).toBe(checkpoint);
+    expect(localStorage.getItem(BACKUP)).toBe(older);
+    expect(localStorage.getItem(IMPORT_GENERATION)).toMatch(/^\d+(?:-\d+){3}$/);
+    expect(stale.logPush).toHaveBeenCalledWith(expect.stringContaining("reload this tab"));
+    expect(stale.logPush).not.toHaveBeenCalledWith("Game saved successfully!");
+
+    const reloaded = renderSaveSystem(321);
+    expect(reloaded.setGold).toHaveBeenCalledWith(321);
+    act(() => reloaded.result.current.saveGame());
+    expect(reloaded.logPush).toHaveBeenCalledWith("Game saved successfully!");
+    expect(JSON.parse(localStorage.getItem(CHECKPOINT)!).gold).toBe(321);
+  });
+
+  it("rolls back imported slots if storage rejects the new import generation", async () => {
+    const older = JSON.stringify({ player: createInitialPlayer(), gold: 123 });
+    const imported = JSON.stringify({ player: createInitialPlayer(), gold: 321 });
+    localStorage.setItem(AUTOSAVE, older);
+    localStorage.setItem(CHECKPOINT, older);
+    const stale = renderSaveSystem(123);
+    const setItem = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
+      if (key === IMPORT_GENERATION) throw new DOMException("Quota exceeded", "QuotaExceededError");
+      setItem.call(this, key, value);
+    });
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    const alert = vi.spyOn(window, "alert").mockImplementation(() => {});
+
+    await chooseImport({ [AUTOSAVE]: imported });
+
+    await waitFor(() => expect(alert).toHaveBeenCalledWith(expect.stringContaining("Previous save restored")));
+    expect(localStorage.getItem(AUTOSAVE)).toBe(older);
+    expect(localStorage.getItem(CHECKPOINT)).toBe(older);
+    expect(localStorage.getItem(IMPORT_GENERATION)).toBeNull();
+    act(() => stale.result.current.saveGame());
+    expect(stale.logPush).toHaveBeenCalledWith("Game saved successfully!");
   });
 
   it("restores earlier writes if clearing the old explicit checkpoint fails", async () => {
