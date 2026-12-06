@@ -11,6 +11,10 @@ const BACKUP = "hunters-path-backup";
 function renderSaveSystem() {
   const logPush = vi.fn();
   const setShowRecovery = vi.fn();
+  const setGates = vi.fn();
+  const setGold = vi.fn();
+  const setDaily = vi.fn();
+  const setGameTime = vi.fn();
   const state = {
     player: createInitialPlayer(),
     gates: [],
@@ -30,10 +34,10 @@ function renderSaveSystem() {
       state,
       setters: {
         setPlayer: vi.fn(),
-        setGates: vi.fn(),
-        setGold: vi.fn(),
-        setDaily: vi.fn(),
-        setGameTime: vi.fn(),
+        setGates,
+        setGold,
+        setDaily,
+        setGameTime,
         setLog: vi.fn(),
         setOfflineGains: vi.fn(),
         setShowRecovery,
@@ -41,7 +45,7 @@ function renderSaveSystem() {
       logPush,
     }),
   );
-  return { ...hook, logPush, setShowRecovery };
+  return { ...hook, logPush, setShowRecovery, setGates, setGold, setDaily, setGameTime };
 }
 
 describe("save recovery", () => {
@@ -142,6 +146,19 @@ describe("manual checkpoints", () => {
     expect(logPush).toHaveBeenLastCalledWith("Failed to load game. Save file may be corrupted.");
     expect(localStorage.getItem(SAVE)).toBe("");
     expect(localStorage.getItem(AUTOSAVE)).toBe(current);
+  });
+
+  it("manually loads older checkpoints without overwriting state with missing fields", () => {
+    localStorage.setItem(SAVE, JSON.stringify({ player: createInitialPlayer(), gold: 0 }));
+    const { result, logPush, setGates, setGold, setDaily, setGameTime } = renderSaveSystem();
+
+    act(() => result.current.loadGame());
+
+    expect(setGates).toHaveBeenLastCalledWith(expect.any(Array));
+    expect(setGold).toHaveBeenLastCalledWith(0);
+    expect(setDaily).toHaveBeenLastCalledWith(expect.objectContaining({ availableQuests: expect.any(Array) }));
+    expect(setGameTime).toHaveBeenLastCalledWith(initialGameTime());
+    expect(logPush).toHaveBeenLastCalledWith("Game loaded successfully!");
   });
 
   it("leaves the existing checkpoint intact if storage rejects the manual write", () => {
@@ -246,6 +263,56 @@ describe("save import preflight", () => {
 
     await waitFor(() => expect(localStorage.getItem(SAVE)).toBe(imported));
     expect(localStorage.getItem(AUTOSAVE)).toBe(imported);
+  });
+
+  it("rolls back earlier import writes after a later quota failure", async () => {
+    const older = JSON.stringify({ player: createInitialPlayer(), gold: 123 });
+    const imported = JSON.stringify({ player: createInitialPlayer(), gold: 321 });
+    const setting = "hunters-path-import-quota-fixture";
+    localStorage.setItem(AUTOSAVE, older);
+    localStorage.setItem(SAVE, older);
+    const setItem = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
+      if (key === SAVE && value === imported) throw new DOMException("Quota exceeded", "QuotaExceededError");
+      setItem.call(this, key, value);
+    });
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    const alert = vi.spyOn(window, "alert").mockImplementation(() => {});
+
+    await chooseImport({ [AUTOSAVE]: imported, [setting]: "new", [SAVE]: imported });
+
+    await waitFor(() => expect(alert).toHaveBeenCalledOnce());
+    expect(localStorage.getItem(AUTOSAVE)).toBe(older);
+    expect(localStorage.getItem(SAVE)).toBe(older);
+    expect(localStorage.getItem(setting)).toBeNull();
+    expect(alert).toHaveBeenCalledWith(expect.stringContaining("Previous save restored"));
+  });
+
+  it("preserves an observed concurrent autosave when a later import write fails", async () => {
+    const older = JSON.stringify({ player: createInitialPlayer(), gold: 123 });
+    const imported = JSON.stringify({ player: createInitialPlayer(), gold: 321 });
+    const concurrent = JSON.stringify({ player: createInitialPlayer(), gold: 456 });
+    const setting = "hunters-path-import-concurrent-fixture";
+    localStorage.setItem(AUTOSAVE, older);
+    localStorage.setItem(SAVE, older);
+    const setItem = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
+      if (key === SAVE && value === imported) {
+        setItem.call(this, AUTOSAVE, concurrent);
+        throw new DOMException("Quota exceeded", "QuotaExceededError");
+      }
+      setItem.call(this, key, value);
+    });
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    const alert = vi.spyOn(window, "alert").mockImplementation(() => {});
+
+    await chooseImport({ [AUTOSAVE]: imported, [setting]: "new", [SAVE]: imported });
+
+    await waitFor(() => expect(alert).toHaveBeenCalledOnce());
+    expect(localStorage.getItem(AUTOSAVE)).toBe(concurrent);
+    expect(localStorage.getItem(SAVE)).toBe(older);
+    expect(localStorage.getItem(setting)).toBeNull();
+    expect(alert).toHaveBeenCalledWith(expect.stringContaining("or fully restore"));
   });
 
   it.each([{}, { saveVersion: 1 }])("still asks before loading valid export metadata %j", async (metadata) => {

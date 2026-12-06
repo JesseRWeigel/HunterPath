@@ -274,8 +274,33 @@ export function useSaveSystem({ state, setters, logPush }: UseSaveSystemOptions)
             const autosave = entries.find(([key]) => key === "hunters-path-autosave");
             if (autosave) entries.push(["hunters-path-save", autosave[1]]);
           }
-          for (const [key, value] of entries) {
-            localStorage.setItem(key, value);
+          const previous = new Map(entries.map(([key]) => [key, localStorage.getItem(key)]));
+          const applied: [string, string][] = [];
+          try {
+            for (const [key, value] of entries) {
+              localStorage.setItem(key, value);
+              applied.push([key, value]);
+            }
+          } catch {
+            let restored = true;
+            for (const [key, value] of applied.reverse()) {
+              try {
+                // Do not deliberately overwrite a different value from another tab.
+                if (localStorage.getItem(key) !== value) {
+                  restored = false;
+                  continue;
+                }
+                const original = previous.get(key) ?? null;
+                if (original === null) localStorage.removeItem(key);
+                else localStorage.setItem(key, original);
+              } catch {
+                restored = false;
+              }
+            }
+            alert(restored
+              ? "Could not import save: browser storage rejected a write. Previous save restored."
+              : "Could not import save or fully restore earlier data. Keep your save file and close other game tabs before retrying.");
+            return;
           }
           window.location.reload();
         } catch {
@@ -297,6 +322,7 @@ export function useSaveSystem({ state, setters, logPush }: UseSaveSystemOptions)
       }
 
       const gameState = JSON.parse(saved);
+      if (!hasImportablePlayer(saved)) throw new Error("Missing player");
 
       // Ensure equipment property exists for old save data
       if (!gameState.player.equipment) {
@@ -323,11 +349,24 @@ export function useSaveSystem({ state, setters, logPush }: UseSaveSystemOptions)
       // Migrate spirits
       gameState.player.spirits = migrateSpirits(gameState.player.spirits);
 
+      fixPlayerStats(gameState.player);
+      const level = gameState.player.level || 1;
+      const gates = gameState.gates ?? generateGatePool(level);
+      migrateGateNames(gates);
+      const daily = gameState.daily ?? {
+        active: true,
+        availableQuests: generateDailyQuests(level, 0),
+        completedQuests: [],
+        completed: false,
+        penaltyArmed: false,
+        questReputation: 0,
+      };
+
       setPlayer(gameState.player);
-      setGates(gameState.gates);
-      setGold(gameState.gold);
-      setGameTime(gameState.gameTime);
-      setDaily(gameState.daily);
+      setGates(gates);
+      setGold(gameState.gold ?? 50);
+      setGameTime(gameState.gameTime ?? initialGameTime());
+      setDaily(daily);
       logPush("Game loaded successfully!");
     } catch {
       logPush("Failed to load game. Save file may be corrupted.");
