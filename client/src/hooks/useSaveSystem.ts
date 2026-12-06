@@ -20,11 +20,13 @@ export function safeParse<T = unknown>(key: string): T | null {
   }
 }
 
-const GAME_SAVE_KEYS = [
-  "hunters-path-autosave",
-  "hunters-path-save",
-  "hunters-path-backup",
-];
+const AUTOSAVE_KEY = "hunters-path-autosave";
+const LEGACY_SAVE_KEY = "hunters-path-save";
+const BACKUP_KEY = "hunters-path-backup";
+// Older builds wrote the legacy key on every autosave. Only this new key
+// documents that the player deliberately made a checkpoint.
+const CHECKPOINT_KEY = "hunters-path-checkpoint";
+const GAME_SAVE_KEYS = [AUTOSAVE_KEY, LEGACY_SAVE_KEY, BACKUP_KEY, CHECKPOINT_KEY];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -181,20 +183,36 @@ export function useSaveSystem({ state, setters, logPush }: UseSaveSystemOptions)
     };
     // Rotating backup: copy current autosave -> backup before overwriting
     try {
-      const prev = localStorage.getItem("hunters-path-autosave");
+      const prev = localStorage.getItem(AUTOSAVE_KEY);
       if (prev) {
-        localStorage.setItem("hunters-path-backup", prev);
+        localStorage.setItem(BACKUP_KEY, prev);
       }
     } catch (e) {
       console.warn("[save-recovery] Failed to write backup:", e);
     }
-    localStorage.setItem("hunters-path-autosave", JSON.stringify(gameState));
-    localStorage.setItem("hunters-path-save", JSON.stringify(gameState));
-    return true;
+    try {
+      const serialized = JSON.stringify(gameState);
+      localStorage.setItem(AUTOSAVE_KEY, serialized);
+      return serialized;
+    } catch (error) {
+      console.warn("[save-recovery] Failed to write autosave:", error);
+      return false;
+    }
   }, []);
 
   const saveGame = useCallback(() => {
-    if (silentSave()) logPush("Game saved successfully!");
+    if (!canPersist.current) return;
+    const serialized = silentSave();
+    if (serialized) {
+      try {
+        localStorage.setItem(CHECKPOINT_KEY, serialized);
+        logPush("Game saved successfully!");
+        return;
+      } catch (error) {
+        console.warn("[save-recovery] Failed to write manual save:", error);
+      }
+    }
+    logPush("Could not save a manual checkpoint. Your previous checkpoint was kept.");
   }, [silentSave, logPush]);
 
   const exportSave = useCallback(() => {
@@ -229,13 +247,13 @@ export function useSaveSystem({ state, setters, logPush }: UseSaveSystemOptions)
       reader.onload = (ev) => {
         try {
           const data: unknown = JSON.parse(ev.target?.result as string);
-          if (!isRecord(data) || !data["hunters-path-autosave"]) {
+          if (!isRecord(data) || !data[AUTOSAVE_KEY]) {
             alert("Invalid save file: missing autosave data.");
             return;
           }
           // Exports store raw localStorage strings. Check every entry that
           // would be written before showing confirmation or replacing a slot.
-          const entries: [string, string][] = [];
+          const entries: [string, string | null][] = [];
           for (const [key, value] of Object.entries(data)) {
             if (!key.startsWith("hunters-path-")) continue;
             if (
@@ -253,9 +271,43 @@ export function useSaveSystem({ state, setters, logPush }: UseSaveSystemOptions)
             )
           )
             return;
-          for (const [key, value] of entries) {
-            localStorage.setItem(key, value);
+          // Game slots are replaced as a set. A legacy export cannot identify
+          // an explicit checkpoint, and omitted slots from another game must
+          // not be available to Load or Recovery after a successful import.
+          for (const key of GAME_SAVE_KEYS) {
+            if (!entries.some(([entryKey]) => entryKey === key)) entries.push([key, null]);
           }
+          const previous = new Map(entries.map(([key]) => [key, localStorage.getItem(key)]));
+          const applied: [string, string | null][] = [];
+          try {
+            for (const [key, value] of entries) {
+              if (value === null) localStorage.removeItem(key);
+              else localStorage.setItem(key, value);
+              applied.push([key, value]);
+            }
+          } catch {
+            let restored = true;
+            for (const [key, value] of applied.reverse()) {
+              try {
+                // Do not deliberately overwrite a different value from another tab.
+                if (localStorage.getItem(key) !== value) {
+                  restored = false;
+                  continue;
+                }
+                const original = previous.get(key) ?? null;
+                if (original === null) localStorage.removeItem(key);
+                else localStorage.setItem(key, original);
+              } catch {
+                restored = false;
+              }
+            }
+            alert(restored
+              ? "Could not import save: browser storage rejected a write. Previous save restored."
+              : "Could not import save or fully restore earlier data. Keep your save file and close other game tabs before retrying.");
+            return;
+          }
+          // Do not let this tab autosave the outgoing game on reload.
+          canPersist.current = false;
           window.location.reload();
         } catch {
           alert("Failed to read save file. Is it valid JSON?");
@@ -268,13 +320,15 @@ export function useSaveSystem({ state, setters, logPush }: UseSaveSystemOptions)
 
   const loadGame = useCallback(() => {
     try {
-      const saved = localStorage.getItem("hunters-path-save");
-      if (!saved) {
+      const saved = localStorage.getItem(CHECKPOINT_KEY) ??
+        localStorage.getItem(AUTOSAVE_KEY) ?? localStorage.getItem(LEGACY_SAVE_KEY);
+      if (saved === null) {
         logPush("No save file found.");
         return;
       }
 
       const gameState = JSON.parse(saved);
+      if (!hasImportablePlayer(saved)) throw new Error("Missing player");
 
       // Ensure equipment property exists for old save data
       if (!gameState.player.equipment) {
@@ -301,11 +355,24 @@ export function useSaveSystem({ state, setters, logPush }: UseSaveSystemOptions)
       // Migrate spirits
       gameState.player.spirits = migrateSpirits(gameState.player.spirits);
 
+      fixPlayerStats(gameState.player);
+      const level = gameState.player.level || 1;
+      const gates = gameState.gates ?? generateGatePool(level);
+      migrateGateNames(gates);
+      const daily = gameState.daily ?? {
+        active: true,
+        availableQuests: generateDailyQuests(level, 0),
+        completedQuests: [],
+        completed: false,
+        penaltyArmed: false,
+        questReputation: 0,
+      };
+
       setPlayer(gameState.player);
-      setGates(gameState.gates);
-      setGold(gameState.gold);
-      setGameTime(gameState.gameTime);
-      setDaily(gameState.daily);
+      setGates(gates);
+      setGold(gameState.gold ?? 50);
+      setGameTime(gameState.gameTime ?? initialGameTime());
+      setDaily(daily);
       logPush("Game loaded successfully!");
     } catch {
       logPush("Failed to load game. Save file may be corrupted.");
@@ -324,14 +391,14 @@ export function useSaveSystem({ state, setters, logPush }: UseSaveSystemOptions)
   }, [setShowRecovery]);
 
   const handleRecoveryBackup = useCallback(() => {
-    const backup = safeParse<any>("hunters-path-backup");
+    const backup = safeParse<any>(BACKUP_KEY);
     if (!backup || !backup.player) {
       alert("Backup is also corrupt. Please start fresh.");
       return;
     }
-    const raw = localStorage.getItem("hunters-path-backup")!;
-    localStorage.setItem("hunters-path-autosave", raw);
-    localStorage.setItem("hunters-path-save", raw);
+    const raw = localStorage.getItem(BACKUP_KEY)!;
+    localStorage.setItem(AUTOSAVE_KEY, raw);
+    canPersist.current = false;
     setShowRecovery(false);
     window.location.reload();
   }, [setShowRecovery]);
@@ -358,7 +425,9 @@ export function useSaveSystem({ state, setters, logPush }: UseSaveSystemOptions)
       });
 
       setLog(["Game reset. Welcome back, Hunter!"]);
-      localStorage.removeItem("hunters-path-save");
+      localStorage.removeItem(CHECKPOINT_KEY);
+      localStorage.removeItem(LEGACY_SAVE_KEY);
+      localStorage.removeItem(AUTOSAVE_KEY);
     }
   }, [setPlayer, setGates, setGold, setGameTime, setDaily, setLog]);
 
@@ -377,7 +446,7 @@ export function useSaveSystem({ state, setters, logPush }: UseSaveSystemOptions)
   // Load game on startup
   useEffect(() => {
     canPersist.current = false;
-    const raw = localStorage.getItem("hunters-path-autosave");
+    const raw = localStorage.getItem(AUTOSAVE_KEY) ?? localStorage.getItem(LEGACY_SAVE_KEY);
     if (raw !== null) {
       let gameState: any;
       try {
@@ -484,11 +553,11 @@ export function useSaveSystem({ state, setters, logPush }: UseSaveSystemOptions)
   // Save immediately when user switches away or closes the PWA
   useEffect(() => {
     const onHide = () => {
-      if (document.visibilityState === "hidden") saveGame();
+      if (document.visibilityState === "hidden") silentSave();
     };
     document.addEventListener("visibilitychange", onHide);
     return () => document.removeEventListener("visibilitychange", onHide);
-  }, [saveGame]);
+  }, [silentSave]);
 
   return {
     saveGame,

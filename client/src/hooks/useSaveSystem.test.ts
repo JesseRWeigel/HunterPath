@@ -6,15 +6,20 @@ import { useSaveSystem } from "./useSaveSystem";
 
 const AUTOSAVE = "hunters-path-autosave";
 const SAVE = "hunters-path-save";
+const CHECKPOINT = "hunters-path-checkpoint";
 const BACKUP = "hunters-path-backup";
 
-function renderSaveSystem() {
+function renderSaveSystem(gold = 50) {
   const logPush = vi.fn();
   const setShowRecovery = vi.fn();
+  const setGates = vi.fn();
+  const setGold = vi.fn();
+  const setDaily = vi.fn();
+  const setGameTime = vi.fn();
   const state = {
     player: createInitialPlayer(),
     gates: [],
-    gold: 50,
+    gold,
     daily: {
       active: true,
       availableQuests: [],
@@ -30,10 +35,10 @@ function renderSaveSystem() {
       state,
       setters: {
         setPlayer: vi.fn(),
-        setGates: vi.fn(),
-        setGold: vi.fn(),
-        setDaily: vi.fn(),
-        setGameTime: vi.fn(),
+        setGates,
+        setGold,
+        setDaily,
+        setGameTime,
         setLog: vi.fn(),
         setOfflineGains: vi.fn(),
         setShowRecovery,
@@ -41,7 +46,7 @@ function renderSaveSystem() {
       logPush,
     }),
   );
-  return { ...hook, logPush, setShowRecovery };
+  return { ...hook, logPush, setShowRecovery, setGates, setGold, setDaily, setGameTime };
 }
 
 describe("save recovery", () => {
@@ -90,6 +95,20 @@ describe("save recovery", () => {
     expect(logPush).not.toHaveBeenCalledWith("Game saved successfully!");
   });
 
+  it("does not autosave the outgoing game after restoring a backup", () => {
+    const autosave = JSON.stringify({ player: createInitialPlayer(), gold: 123 });
+    const backup = JSON.stringify({ player: createInitialPlayer(), gold: 321 });
+    localStorage.setItem(AUTOSAVE, autosave);
+    localStorage.setItem(BACKUP, backup);
+    const { result } = renderSaveSystem();
+
+    act(() => result.current.handleRecoveryBackup());
+    act(() => document.dispatchEvent(new Event("visibilitychange")));
+    act(() => vi.advanceTimersByTime(1_000));
+
+    expect(localStorage.getItem(AUTOSAVE)).toBe(backup);
+  });
+
   it("still creates a first autosave for a new game", () => {
     const { setShowRecovery } = renderSaveSystem();
 
@@ -112,10 +131,124 @@ describe("save recovery", () => {
     expect(current).not.toBe(original);
     expect(JSON.parse(current).saveVersion).toBe(1);
     expect(localStorage.getItem(BACKUP)).toBe(original);
-    expect(localStorage.getItem(SAVE)).toBe(current);
+    expect(localStorage.getItem(SAVE)).toBeNull();
 
     act(() => result.current.saveGame());
+    expect(localStorage.getItem(CHECKPOINT)).toBe(localStorage.getItem(AUTOSAVE));
+    expect(localStorage.getItem(SAVE)).toBeNull();
     expect(logPush).toHaveBeenCalledWith("Game saved successfully!");
+  });
+});
+
+describe("manual checkpoints", () => {
+  beforeEach(() => localStorage.clear());
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
+
+  it("loads the autosave only when there is no manual checkpoint", () => {
+    const current = JSON.stringify({ player: createInitialPlayer(), gold: 123 });
+    localStorage.setItem(AUTOSAVE, current);
+    const { result, logPush } = renderSaveSystem();
+
+    act(() => result.current.loadGame());
+    expect(logPush).toHaveBeenLastCalledWith("Game loaded successfully!");
+    expect(localStorage.getItem(SAVE)).toBeNull();
+
+    localStorage.setItem(CHECKPOINT, "");
+    act(() => result.current.loadGame());
+    expect(logPush).toHaveBeenLastCalledWith("Failed to load game. Save file may be corrupted.");
+    expect(localStorage.getItem(CHECKPOINT)).toBe("");
+    expect(localStorage.getItem(AUTOSAVE)).toBe(current);
+  });
+
+  it("prefers current autosave over the old mirrored slot and leaves its bytes intact", () => {
+    const mirrored = JSON.stringify({ player: createInitialPlayer(), gold: 123 });
+    const latest = JSON.stringify({ player: createInitialPlayer(), gold: 456 });
+    localStorage.setItem(SAVE, mirrored);
+    localStorage.setItem(AUTOSAVE, mirrored);
+    const { result, setGold } = renderSaveSystem();
+
+    localStorage.setItem(AUTOSAVE, latest);
+    act(() => result.current.loadGame());
+
+    expect(setGold).toHaveBeenLastCalledWith(456);
+    expect(localStorage.getItem(SAVE)).toBe(mirrored);
+    expect(localStorage.getItem(AUTOSAVE)).toBe(latest);
+  });
+
+  it("starts from the legacy save when no autosave exists", () => {
+    const legacy = JSON.stringify({ player: createInitialPlayer(), gold: 123 });
+    localStorage.setItem(SAVE, legacy);
+    const { setGold } = renderSaveSystem();
+    expect(setGold).toHaveBeenLastCalledWith(123);
+    expect(localStorage.getItem(SAVE)).toBe(legacy);
+  });
+
+  it("manually loads older checkpoints without overwriting state with missing fields", () => {
+    localStorage.setItem(SAVE, JSON.stringify({ player: createInitialPlayer(), gold: 0 }));
+    const { result, logPush, setGates, setGold, setDaily, setGameTime } = renderSaveSystem();
+
+    act(() => result.current.loadGame());
+
+    expect(setGates).toHaveBeenLastCalledWith(expect.any(Array));
+    expect(setGold).toHaveBeenLastCalledWith(0);
+    expect(setDaily).toHaveBeenLastCalledWith(expect.objectContaining({ availableQuests: expect.any(Array) }));
+    expect(setGameTime).toHaveBeenLastCalledWith(initialGameTime());
+    expect(logPush).toHaveBeenLastCalledWith("Game loaded successfully!");
+  });
+
+  it("keeps a deliberate checkpoint when another mounted game writes a newer autosave", () => {
+    const first = renderSaveSystem(123);
+    const second = renderSaveSystem(456);
+
+    act(() => first.result.current.saveGame());
+    const checkpoint = localStorage.getItem(CHECKPOINT);
+    expect(JSON.parse(checkpoint!).gold).toBe(123);
+    act(() => second.result.current.silentSave());
+    expect(JSON.parse(localStorage.getItem(AUTOSAVE)!).gold).toBe(456);
+    expect(localStorage.getItem(CHECKPOINT)).toBe(checkpoint);
+    act(() => second.result.current.loadGame());
+    expect(second.setGold).toHaveBeenLastCalledWith(123);
+  });
+
+  it("leaves the existing checkpoint intact if storage rejects the manual write", () => {
+    const manual = JSON.stringify({ player: createInitialPlayer(), gold: 234 });
+    localStorage.setItem(CHECKPOINT, manual);
+    const setItem = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
+      if (key === CHECKPOINT) throw new DOMException("Quota exceeded", "QuotaExceededError");
+      setItem.call(this, key, value);
+    });
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { result, logPush } = renderSaveSystem();
+
+    act(() => result.current.saveGame());
+
+    expect(localStorage.getItem(CHECKPOINT)).toBe(manual);
+    expect(localStorage.getItem(AUTOSAVE)).not.toBeNull();
+    expect(logPush).toHaveBeenLastCalledWith("Could not save a manual checkpoint. Your previous checkpoint was kept.");
+  });
+
+  it("clears all active save slots only after reset is confirmed", () => {
+    const previous = JSON.stringify({ player: createInitialPlayer(), gold: 140 });
+    localStorage.setItem(SAVE, previous);
+    localStorage.setItem(CHECKPOINT, previous);
+    localStorage.setItem(AUTOSAVE, previous);
+    const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+    const { result } = renderSaveSystem();
+
+    act(() => result.current.resetGame());
+    expect(localStorage.getItem(SAVE)).toBe(previous);
+    expect(localStorage.getItem(CHECKPOINT)).toBe(previous);
+    expect(localStorage.getItem(AUTOSAVE)).toBe(previous);
+    act(() => result.current.resetGame());
+    expect(confirm).toHaveBeenCalledTimes(2);
+    expect(localStorage.getItem(SAVE)).toBeNull();
+    expect(localStorage.getItem(CHECKPOINT)).toBeNull();
+    expect(localStorage.getItem(AUTOSAVE)).toBeNull();
   });
 });
 
@@ -159,7 +292,7 @@ describe("save import preflight", () => {
     expect(localStorage.getItem(BACKUP)).toBe(good);
   });
 
-  it.each([SAVE, BACKUP])("rejects malformed %s even with a valid autosave", async (slot) => {
+  it.each([SAVE, BACKUP, CHECKPOINT])("rejects malformed %s even with a valid autosave", async (slot) => {
     const good = JSON.stringify({ player: createInitialPlayer(), gold: 123 });
     const proposed = JSON.stringify({ player: createInitialPlayer(), gold: 321 });
     localStorage.setItem(AUTOSAVE, good);
@@ -174,6 +307,108 @@ describe("save import preflight", () => {
     expect(confirm).not.toHaveBeenCalled();
     expect(localStorage.getItem(AUTOSAVE)).toBe(good);
     expect(localStorage.getItem(slot)).toBe(good);
+  });
+
+  it.each([false, true])("imports a legacy save without inventing a checkpoint (mirror=%s)", async (mirror) => {
+    const older = JSON.stringify({ player: createInitialPlayer(), gold: 123 });
+    const imported = JSON.stringify({ player: createInitialPlayer(), gold: 321 });
+    localStorage.setItem(CHECKPOINT, older);
+    localStorage.setItem(SAVE, older);
+    localStorage.setItem(BACKUP, older);
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+
+    await chooseImport({ [AUTOSAVE]: imported, ...(mirror ? { [SAVE]: older } : {}) });
+
+    await waitFor(() => expect(localStorage.getItem(AUTOSAVE)).toBe(imported));
+    expect(localStorage.getItem(SAVE)).toBe(mirror ? older : null);
+    expect(localStorage.getItem(BACKUP)).toBeNull();
+    expect(localStorage.getItem(CHECKPOINT)).toBeNull();
+    act(() => document.dispatchEvent(new Event("visibilitychange")));
+    expect(localStorage.getItem(AUTOSAVE)).toBe(imported);
+  });
+
+  it("preserves the two distinct slots in an explicit checkpoint export", async () => {
+    const checkpoint = JSON.stringify({ player: createInitialPlayer(), gold: 123 });
+    const autosave = JSON.stringify({ player: createInitialPlayer(), gold: 321 });
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    await chooseImport({ [AUTOSAVE]: autosave, [CHECKPOINT]: checkpoint });
+    await waitFor(() => expect(localStorage.getItem(CHECKPOINT)).toBe(checkpoint));
+    expect(localStorage.getItem(AUTOSAVE)).toBe(autosave);
+  });
+
+  it("restores earlier writes if clearing the old explicit checkpoint fails", async () => {
+    const older = JSON.stringify({ player: createInitialPlayer(), gold: 123 });
+    const imported = JSON.stringify({ player: createInitialPlayer(), gold: 321 });
+    localStorage.setItem(AUTOSAVE, older);
+    localStorage.setItem(CHECKPOINT, older);
+    localStorage.setItem(SAVE, older);
+    localStorage.setItem(BACKUP, older);
+    const removeItem = Storage.prototype.removeItem;
+    vi.spyOn(Storage.prototype, "removeItem").mockImplementation(function (this: Storage, key) {
+      if (key === CHECKPOINT) throw new DOMException("Denied", "SecurityError");
+      removeItem.call(this, key);
+    });
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    const alert = vi.spyOn(window, "alert").mockImplementation(() => {});
+
+    await chooseImport({ [AUTOSAVE]: imported });
+
+    await waitFor(() => expect(alert).toHaveBeenCalledWith(expect.stringContaining("Previous save restored")));
+    expect(localStorage.getItem(AUTOSAVE)).toBe(older);
+    expect(localStorage.getItem(CHECKPOINT)).toBe(older);
+    expect(localStorage.getItem(SAVE)).toBe(older);
+    expect(localStorage.getItem(BACKUP)).toBe(older);
+  });
+
+  it("rolls back earlier import writes after a later quota failure", async () => {
+    const older = JSON.stringify({ player: createInitialPlayer(), gold: 123 });
+    const imported = JSON.stringify({ player: createInitialPlayer(), gold: 321 });
+    const setting = "hunters-path-import-quota-fixture";
+    localStorage.setItem(AUTOSAVE, older);
+    localStorage.setItem(SAVE, older);
+    const setItem = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
+      if (key === SAVE && value === imported) throw new DOMException("Quota exceeded", "QuotaExceededError");
+      setItem.call(this, key, value);
+    });
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    const alert = vi.spyOn(window, "alert").mockImplementation(() => {});
+
+    await chooseImport({ [AUTOSAVE]: imported, [setting]: "new", [SAVE]: imported });
+
+    await waitFor(() => expect(alert).toHaveBeenCalledOnce());
+    expect(localStorage.getItem(AUTOSAVE)).toBe(older);
+    expect(localStorage.getItem(SAVE)).toBe(older);
+    expect(localStorage.getItem(setting)).toBeNull();
+    expect(alert).toHaveBeenCalledWith(expect.stringContaining("Previous save restored"));
+  });
+
+  it("preserves an observed concurrent autosave when a later import write fails", async () => {
+    const older = JSON.stringify({ player: createInitialPlayer(), gold: 123 });
+    const imported = JSON.stringify({ player: createInitialPlayer(), gold: 321 });
+    const concurrent = JSON.stringify({ player: createInitialPlayer(), gold: 456 });
+    const setting = "hunters-path-import-concurrent-fixture";
+    localStorage.setItem(AUTOSAVE, older);
+    localStorage.setItem(SAVE, older);
+    const setItem = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
+      if (key === SAVE && value === imported) {
+        setItem.call(this, AUTOSAVE, concurrent);
+        throw new DOMException("Quota exceeded", "QuotaExceededError");
+      }
+      setItem.call(this, key, value);
+    });
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    const alert = vi.spyOn(window, "alert").mockImplementation(() => {});
+
+    await chooseImport({ [AUTOSAVE]: imported, [setting]: "new", [SAVE]: imported });
+
+    await waitFor(() => expect(alert).toHaveBeenCalledOnce());
+    expect(localStorage.getItem(AUTOSAVE)).toBe(concurrent);
+    expect(localStorage.getItem(SAVE)).toBe(older);
+    expect(localStorage.getItem(setting)).toBeNull();
+    expect(alert).toHaveBeenCalledWith(expect.stringContaining("or fully restore"));
   });
 
   it.each([{}, { saveVersion: 1 }])("still asks before loading valid export metadata %j", async (metadata) => {
