@@ -112,10 +112,70 @@ describe("save recovery", () => {
     expect(current).not.toBe(original);
     expect(JSON.parse(current).saveVersion).toBe(1);
     expect(localStorage.getItem(BACKUP)).toBe(original);
-    expect(localStorage.getItem(SAVE)).toBe(current);
+    expect(localStorage.getItem(SAVE)).toBeNull();
 
     act(() => result.current.saveGame());
+    expect(localStorage.getItem(SAVE)).toBe(localStorage.getItem(AUTOSAVE));
     expect(logPush).toHaveBeenCalledWith("Game saved successfully!");
+  });
+});
+
+describe("manual checkpoints", () => {
+  beforeEach(() => localStorage.clear());
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
+
+  it("loads the autosave only when there is no manual checkpoint", () => {
+    const current = JSON.stringify({ player: createInitialPlayer(), gold: 123 });
+    localStorage.setItem(AUTOSAVE, current);
+    const { result, logPush } = renderSaveSystem();
+
+    act(() => result.current.loadGame());
+    expect(logPush).toHaveBeenLastCalledWith("Game loaded successfully!");
+    expect(localStorage.getItem(SAVE)).toBeNull();
+
+    localStorage.setItem(SAVE, "");
+    act(() => result.current.loadGame());
+    expect(logPush).toHaveBeenLastCalledWith("Failed to load game. Save file may be corrupted.");
+    expect(localStorage.getItem(SAVE)).toBe("");
+    expect(localStorage.getItem(AUTOSAVE)).toBe(current);
+  });
+
+  it("leaves the existing checkpoint intact if storage rejects the manual write", () => {
+    const manual = JSON.stringify({ player: createInitialPlayer(), gold: 234 });
+    localStorage.setItem(SAVE, manual);
+    const setItem = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
+      if (key === SAVE) throw new DOMException("Quota exceeded", "QuotaExceededError");
+      setItem.call(this, key, value);
+    });
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { result, logPush } = renderSaveSystem();
+
+    act(() => result.current.saveGame());
+
+    expect(localStorage.getItem(SAVE)).toBe(manual);
+    expect(localStorage.getItem(AUTOSAVE)).not.toBeNull();
+    expect(logPush).toHaveBeenLastCalledWith("Could not save a manual checkpoint. Your previous checkpoint was kept.");
+  });
+
+  it("clears both active save slots only after reset is confirmed", () => {
+    const previous = JSON.stringify({ player: createInitialPlayer(), gold: 140 });
+    localStorage.setItem(SAVE, previous);
+    localStorage.setItem(AUTOSAVE, previous);
+    const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+    const { result } = renderSaveSystem();
+
+    act(() => result.current.resetGame());
+    expect(localStorage.getItem(SAVE)).toBe(previous);
+    expect(localStorage.getItem(AUTOSAVE)).toBe(previous);
+    act(() => result.current.resetGame());
+    expect(confirm).toHaveBeenCalledTimes(2);
+    expect(localStorage.getItem(SAVE)).toBeNull();
+    expect(localStorage.getItem(AUTOSAVE)).toBeNull();
   });
 });
 
@@ -174,6 +234,18 @@ describe("save import preflight", () => {
     expect(confirm).not.toHaveBeenCalled();
     expect(localStorage.getItem(AUTOSAVE)).toBe(good);
     expect(localStorage.getItem(slot)).toBe(good);
+  });
+
+  it("makes an autosave-only import the checkpoint instead of keeping a checkpoint from another run", async () => {
+    const older = JSON.stringify({ player: createInitialPlayer(), gold: 123 });
+    const imported = JSON.stringify({ player: createInitialPlayer(), gold: 321 });
+    localStorage.setItem(SAVE, older);
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+
+    await chooseImport({ [AUTOSAVE]: imported });
+
+    await waitFor(() => expect(localStorage.getItem(SAVE)).toBe(imported));
+    expect(localStorage.getItem(AUTOSAVE)).toBe(imported);
   });
 
   it.each([{}, { saveVersion: 1 }])("still asks before loading valid export metadata %j", async (metadata) => {

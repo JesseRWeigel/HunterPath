@@ -188,13 +188,29 @@ export function useSaveSystem({ state, setters, logPush }: UseSaveSystemOptions)
     } catch (e) {
       console.warn("[save-recovery] Failed to write backup:", e);
     }
-    localStorage.setItem("hunters-path-autosave", JSON.stringify(gameState));
-    localStorage.setItem("hunters-path-save", JSON.stringify(gameState));
-    return true;
+    try {
+      const serialized = JSON.stringify(gameState);
+      localStorage.setItem("hunters-path-autosave", serialized);
+      return serialized;
+    } catch (error) {
+      console.warn("[save-recovery] Failed to write autosave:", error);
+      return false;
+    }
   }, []);
 
   const saveGame = useCallback(() => {
-    if (silentSave()) logPush("Game saved successfully!");
+    if (!canPersist.current) return;
+    const serialized = silentSave();
+    if (serialized) {
+      try {
+        localStorage.setItem("hunters-path-save", serialized);
+        logPush("Game saved successfully!");
+        return;
+      } catch (error) {
+        console.warn("[save-recovery] Failed to write manual save:", error);
+      }
+    }
+    logPush("Could not save a manual checkpoint. Your previous checkpoint was kept.");
   }, [silentSave, logPush]);
 
   const exportSave = useCallback(() => {
@@ -253,6 +269,11 @@ export function useSaveSystem({ state, setters, logPush }: UseSaveSystemOptions)
             )
           )
             return;
+          // An autosave-only import must not leave a checkpoint from another run.
+          if (!entries.some(([key]) => key === "hunters-path-save")) {
+            const autosave = entries.find(([key]) => key === "hunters-path-autosave");
+            if (autosave) entries.push(["hunters-path-save", autosave[1]]);
+          }
           for (const [key, value] of entries) {
             localStorage.setItem(key, value);
           }
@@ -268,8 +289,9 @@ export function useSaveSystem({ state, setters, logPush }: UseSaveSystemOptions)
 
   const loadGame = useCallback(() => {
     try {
-      const saved = localStorage.getItem("hunters-path-save");
-      if (!saved) {
+      const saved = localStorage.getItem("hunters-path-save") ??
+        localStorage.getItem("hunters-path-autosave");
+      if (saved === null) {
         logPush("No save file found.");
         return;
       }
@@ -331,7 +353,6 @@ export function useSaveSystem({ state, setters, logPush }: UseSaveSystemOptions)
     }
     const raw = localStorage.getItem("hunters-path-backup")!;
     localStorage.setItem("hunters-path-autosave", raw);
-    localStorage.setItem("hunters-path-save", raw);
     setShowRecovery(false);
     window.location.reload();
   }, [setShowRecovery]);
@@ -359,6 +380,7 @@ export function useSaveSystem({ state, setters, logPush }: UseSaveSystemOptions)
 
       setLog(["Game reset. Welcome back, Hunter!"]);
       localStorage.removeItem("hunters-path-save");
+      localStorage.removeItem("hunters-path-autosave");
     }
   }, [setPlayer, setGates, setGold, setGameTime, setDaily, setLog]);
 
@@ -484,11 +506,11 @@ export function useSaveSystem({ state, setters, logPush }: UseSaveSystemOptions)
   // Save immediately when user switches away or closes the PWA
   useEffect(() => {
     const onHide = () => {
-      if (document.visibilityState === "hidden") saveGame();
+      if (document.visibilityState === "hidden") silentSave();
     };
     document.addEventListener("visibilitychange", onHide);
     return () => document.removeEventListener("visibilitychange", onHide);
-  }, [saveGame]);
+  }, [silentSave]);
 
   return {
     saveGame,

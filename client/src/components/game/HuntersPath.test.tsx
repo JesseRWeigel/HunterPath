@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createInitialPlayer } from "@/lib/game/gameLogic";
@@ -149,3 +149,34 @@ it.each([
 
   expect(screen.getByText(`₲${expected}`)).toBeInTheDocument();
 });
+
+it("loads the explicit checkpoint after newer progress is autosaved", () => {
+  vi.useFakeTimers();
+  const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+  try {
+    render(<HuntersPath />);
+    fireEvent.click(screen.getByRole("button", { name: "Manage" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Settings/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Save Game" }));
+    const manual = localStorage.getItem("hunters-path-save")!;
+    expect(JSON.parse(manual).gold).toBe(321);
+
+    fireEvent.click(screen.getByRole("button", { name: "Combat" }));
+    fireEvent.click(screen.getByRole("button", { name: "Refresh (250₲)" }));
+    expect(screen.getByText("₲71")).toBeInTheDocument();
+    act(() => vi.advanceTimersByTime(1000));
+    act(() => document.dispatchEvent(new Event("visibilitychange")));
+    expect(JSON.parse(localStorage.getItem("hunters-path-autosave")!).gold).toBe(71);
+    expect(localStorage.getItem("hunters-path-save")).toBe(manual);
+
+    fireEvent.click(screen.getByRole("button", { name: "Manage" }));
+    if (!screen.queryByRole("button", { name: "Load Game" })) {
+      fireEvent.click(screen.getByRole("button", { name: /^Settings/ }));
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Load Game" }));
+    expect(screen.getByText("₲321")).toBeInTheDocument();
+  } finally {
+    visibility.mockRestore();
+    vi.useRealTimers();
+  }
+}, 15000);
