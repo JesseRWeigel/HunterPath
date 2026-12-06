@@ -150,16 +150,19 @@ it.each([
   expect(screen.getByText(`₲${expected}`)).toBeInTheDocument();
 });
 
-it("loads the explicit checkpoint after newer progress is autosaved", () => {
+it.each([false, true])("loads the intended slot after upgrading a legacy mirrored save (explicit=%s)", (explicit) => {
   vi.useFakeTimers();
   const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
   try {
+    const legacyMirror = localStorage.getItem("hunters-path-autosave")!;
+    localStorage.setItem("hunters-path-save", legacyMirror);
     render(<HuntersPath />);
     fireEvent.click(screen.getByRole("button", { name: "Manage" }));
     fireEvent.click(screen.getByRole("button", { name: /^Settings/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Save Game" }));
-    const manual = localStorage.getItem("hunters-path-save")!;
-    expect(JSON.parse(manual).gold).toBe(321);
+    if (explicit) fireEvent.click(screen.getByRole("button", { name: "Save Game" }));
+    const manual = localStorage.getItem("hunters-path-checkpoint");
+    if (explicit) expect(JSON.parse(manual!).gold).toBe(321);
+    else expect(manual).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Combat" }));
     fireEvent.click(screen.getByRole("button", { name: "Refresh (250₲)" }));
@@ -167,14 +170,15 @@ it("loads the explicit checkpoint after newer progress is autosaved", () => {
     act(() => vi.advanceTimersByTime(1000));
     act(() => document.dispatchEvent(new Event("visibilitychange")));
     expect(JSON.parse(localStorage.getItem("hunters-path-autosave")!).gold).toBe(71);
-    expect(localStorage.getItem("hunters-path-save")).toBe(manual);
+    expect(localStorage.getItem("hunters-path-checkpoint")).toBe(manual);
+    expect(localStorage.getItem("hunters-path-save")).toBe(legacyMirror);
 
     fireEvent.click(screen.getByRole("button", { name: "Manage" }));
     if (!screen.queryByRole("button", { name: "Load Game" })) {
       fireEvent.click(screen.getByRole("button", { name: /^Settings/ }));
     }
     fireEvent.click(screen.getByRole("button", { name: "Load Game" }));
-    expect(screen.getByText("₲321")).toBeInTheDocument();
+    expect(screen.getByText(explicit ? "₲321" : "₲71")).toBeInTheDocument();
   } finally {
     visibility.mockRestore();
     vi.useRealTimers();
