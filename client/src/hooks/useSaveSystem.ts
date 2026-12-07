@@ -477,6 +477,8 @@ export function useSaveSystem({ state, setters, logPush }: UseSaveSystemOptions)
 
   const deleteAllSaveData = useCallback(() => {
     if (!isCurrentSaveGeneration()) return;
+    // Reload can hide this document, which would otherwise save the old game again.
+    canPersist.current = false;
     const keysToRemove: string[] = [];
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);
