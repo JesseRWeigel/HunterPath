@@ -323,6 +323,53 @@ describe("manual checkpoints", () => {
     }
   });
 
+  it("prevents another already-open tab from restoring deleted progress", () => {
+    vi.useFakeTimers();
+    try {
+      vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+      const previous = JSON.stringify({ player: createInitialPlayer(), gold: 321 });
+      for (const key of [AUTOSAVE, CHECKPOINT, BACKUP, SAVE]) localStorage.setItem(key, previous);
+      localStorage.setItem(IMPORT_GENERATION, "shared-generation");
+      const deleting = renderSaveSystem(321);
+      const sibling = renderSaveSystem(321);
+
+      act(() => deleting.result.current.deleteAllSaveData());
+      expect(localStorage.getItem(IMPORT_GENERATION)).not.toBe("shared-generation");
+      act(() => document.dispatchEvent(new Event("visibilitychange")));
+      act(() => vi.advanceTimersByTime(2_000));
+      act(() => sibling.result.current.saveGame());
+
+      for (const key of [AUTOSAVE, CHECKPOINT, BACKUP, SAVE]) expect(localStorage.getItem(key)).toBeNull();
+      expect(sibling.logPush).toHaveBeenLastCalledWith(expect.stringMatching(/reload/i));
+
+      const fresh = renderSaveSystem(50);
+      act(() => fresh.result.current.silentSave());
+      expect(JSON.parse(localStorage.getItem(AUTOSAVE)!).gold).toBe(50);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps all slots and allows saving if deletion cannot invalidate stale tabs", () => {
+    const previous = JSON.stringify({ player: createInitialPlayer(), gold: 321 });
+    for (const key of [AUTOSAVE, CHECKPOINT, BACKUP, SAVE]) localStorage.setItem(key, previous);
+    const notify = vi.spyOn(window, "alert").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const setItem = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function(this: Storage, key, value) {
+      if (key === IMPORT_GENERATION) throw new DOMException("Quota exceeded", "QuotaExceededError");
+      setItem.call(this, key, value);
+    });
+    const { result } = renderSaveSystem(321);
+    act(() => result.current.deleteAllSaveData());
+
+    for (const key of [AUTOSAVE, CHECKPOINT, BACKUP, SAVE]) {
+      expect(localStorage.getItem(key)).toBe(previous);
+    }
+    expect(notify).toHaveBeenCalledWith(expect.stringMatching(/progress was kept/i));
+    expect(result.current.silentSave()).toBeTruthy();
+  });
+
   it("clears all active save slots only after reset is confirmed", () => {
     const previous = JSON.stringify({ player: createInitialPlayer(), gold: 140 });
     localStorage.setItem(SAVE, previous);

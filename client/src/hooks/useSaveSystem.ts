@@ -181,10 +181,10 @@ export function useSaveSystem({ state, setters, logPush }: UseSaveSystemOptions)
       if (localStorage.getItem(IMPORT_GENERATION_KEY) === generationAtLoad.current) return true;
       if (manual || !staleImportNotified.current) {
         staleImportNotified.current = true;
-        logPushRef.current("A save was imported in another tab. To continue saving, reload this tab.");
+        logPushRef.current("Save data changed in another tab. To continue saving, reload this tab.");
       }
     } catch (error) {
-      console.warn("[save-recovery] Failed to read import generation:", error);
+      console.warn("[save-recovery] Failed to read save generation:", error);
       if (manual) logPushRef.current("Could not verify browser storage. Your previous checkpoint was kept.");
     }
     return false;
@@ -407,12 +407,12 @@ export function useSaveSystem({ state, setters, logPush }: UseSaveSystemOptions)
 
   const isCurrentSaveGeneration = useCallback(() => {
     // Unlike autosaving, these actions can run while persistence is disabled
-    // (for example, on the recovery screen). Check just the import marker.
+    // (for example, on the recovery screen). Check just the generation marker.
     try {
       if (localStorage.getItem(IMPORT_GENERATION_KEY) === generationAtLoad.current) return true;
-      alert("A save was imported in another tab. Reload this tab to use the imported save.");
+      alert("Save data changed in another tab. Reload this tab before changing your saved progress.");
     } catch (error) {
-      console.warn("[save-recovery] Failed to read import generation:", error);
+      console.warn("[save-recovery] Failed to read save generation:", error);
       alert("Could not verify browser storage. Reload before changing your saved progress.");
     }
     return false;
@@ -477,6 +477,16 @@ export function useSaveSystem({ state, setters, logPush }: UseSaveSystemOptions)
 
   const deleteAllSaveData = useCallback(() => {
     if (!isCurrentSaveGeneration()) return;
+    // Invalidate already-open tabs before removing slots. The existing marker
+    // lives outside the save prefix, so it survives deletion but isn't exported.
+    try {
+      const generation = crypto.getRandomValues(new Uint32Array(4)).join("-");
+      localStorage.setItem(IMPORT_GENERATION_KEY, generation);
+    } catch (error) {
+      console.warn("[save-recovery] Failed to change save generation:", error);
+      alert("Could not delete save data safely. Your saved progress was kept.");
+      return;
+    }
     // Reload can hide this document, which would otherwise save the old game again.
     canPersist.current = false;
     const keysToRemove: string[] = [];
