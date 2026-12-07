@@ -96,6 +96,35 @@ describe("save recovery", () => {
     expect(logPush).not.toHaveBeenCalledWith("Game saved successfully!");
   });
 
+  it.each(["handleRecoveryFresh", "handleRecoveryBackup"] as const)(
+    "preserves another tab’s import when %s comes from a stale recovery screen",
+    (action) => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      const notify = vi.spyOn(window, "alert").mockImplementation(() => {});
+      const overview = (gold: number) => JSON.stringify({ player: createInitialPlayer(), gold });
+      localStorage.setItem(AUTOSAVE, "{");
+      localStorage.setItem(BACKUP, overview(321));
+      localStorage.setItem(IMPORT_GENERATION, "before-import");
+      const { result, setShowRecovery } = renderSaveSystem();
+      expect(setShowRecovery).toHaveBeenCalledWith(true);
+
+      const imported = overview(456);
+      const importedBackup = overview(777);
+      localStorage.setItem(AUTOSAVE, imported);
+      localStorage.setItem(BACKUP, importedBackup);
+      localStorage.setItem(CHECKPOINT, imported);
+      localStorage.setItem(IMPORT_GENERATION, "after-import");
+
+      act(() => result.current[action]());
+      expect(localStorage.getItem(AUTOSAVE)).toBe(imported);
+      expect(localStorage.getItem(BACKUP)).toBe(importedBackup);
+      expect(localStorage.getItem(CHECKPOINT)).toBe(imported);
+      expect(localStorage.getItem(IMPORT_GENERATION)).toBe("after-import");
+      expect(setShowRecovery).not.toHaveBeenCalledWith(false);
+      expect(notify).toHaveBeenCalledWith(expect.stringMatching(/reload/i));
+    },
+  );
+
   it("does not autosave the outgoing game after restoring a backup", () => {
     const autosave = JSON.stringify({ player: createInitialPlayer(), gold: 123 });
     const backup = JSON.stringify({ player: createInitialPlayer(), gold: 321 });
