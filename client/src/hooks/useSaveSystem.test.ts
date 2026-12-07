@@ -300,6 +300,29 @@ describe("manual checkpoints", () => {
     expect(notify).toHaveBeenCalledWith(expect.stringMatching(/reload/i));
   });
 
+  it("does not recreate deleted progress on page hide or a pending autosave", () => {
+    vi.useFakeTimers();
+    try {
+      vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+      const previous = JSON.stringify({ player: createInitialPlayer(), gold: 321 });
+      for (const key of [AUTOSAVE, BACKUP, CHECKPOINT, SAVE]) localStorage.setItem(key, previous);
+      localStorage.setItem("other-app", "keep");
+      const { result } = renderSaveSystem(321);
+
+      // jsdom does not navigate, so this hook represents the departing page.
+      act(() => result.current.deleteAllSaveData());
+      act(() => document.dispatchEvent(new Event("visibilitychange")));
+      act(() => vi.advanceTimersByTime(2_000));
+
+      for (const key of [AUTOSAVE, BACKUP, CHECKPOINT, SAVE]) {
+        expect(localStorage.getItem(key)).toBeNull();
+      }
+      expect(localStorage.getItem("other-app")).toBe("keep");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("clears all active save slots only after reset is confirmed", () => {
     const previous = JSON.stringify({ player: createInitialPlayer(), gold: 140 });
     localStorage.setItem(SAVE, previous);
