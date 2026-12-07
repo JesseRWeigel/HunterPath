@@ -405,21 +405,21 @@ export function useSaveSystem({ state, setters, logPush }: UseSaveSystemOptions)
     }
   }, [logPush, setPlayer, setGates, setGold, setGameTime, setDaily]);
 
-  const canRecoverCurrentGeneration = useCallback(() => {
-    // Recovery intentionally runs with autosaving disabled. Check just the
-    // import marker before replacing or clearing any stored progress.
+  const isCurrentSaveGeneration = useCallback(() => {
+    // Unlike autosaving, these actions can run while persistence is disabled
+    // (for example, on the recovery screen). Check just the import marker.
     try {
       if (localStorage.getItem(IMPORT_GENERATION_KEY) === generationAtLoad.current) return true;
       alert("A save was imported in another tab. Reload this tab to use the imported save.");
     } catch (error) {
       console.warn("[save-recovery] Failed to read import generation:", error);
-      alert("Could not verify browser storage. Reload before trying to recover your save.");
+      alert("Could not verify browser storage. Reload before changing your saved progress.");
     }
     return false;
   }, []);
 
   const handleRecoveryFresh = useCallback(() => {
-    if (!canRecoverCurrentGeneration()) return;
+    if (!isCurrentSaveGeneration()) return;
     const keysToRemove: string[] = [];
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);
@@ -428,10 +428,10 @@ export function useSaveSystem({ state, setters, logPush }: UseSaveSystemOptions)
     keysToRemove.forEach((k) => localStorage.removeItem(k));
     setShowRecovery(false);
     window.location.reload();
-  }, [canRecoverCurrentGeneration, setShowRecovery]);
+  }, [isCurrentSaveGeneration, setShowRecovery]);
 
   const handleRecoveryBackup = useCallback(() => {
-    if (!canRecoverCurrentGeneration()) return;
+    if (!isCurrentSaveGeneration()) return;
     const backup = safeParse<any>(BACKUP_KEY);
     if (!backup || !backup.player) {
       alert("Backup is also corrupt. Please start fresh.");
@@ -442,14 +442,17 @@ export function useSaveSystem({ state, setters, logPush }: UseSaveSystemOptions)
     canPersist.current = false;
     setShowRecovery(false);
     window.location.reload();
-  }, [canRecoverCurrentGeneration, setShowRecovery]);
+  }, [isCurrentSaveGeneration, setShowRecovery]);
 
   const resetGame = useCallback(() => {
+    if (!isCurrentSaveGeneration()) return;
     if (
       confirm(
         "Are you sure you want to reset your progress? This cannot be undone."
       )
     ) {
+      // An import in another tab can finish during the confirmation.
+      if (!isCurrentSaveGeneration()) return;
       setPlayer(createInitialPlayer());
       setGates(generateGatePool(1));
       setGold(50);
@@ -470,9 +473,10 @@ export function useSaveSystem({ state, setters, logPush }: UseSaveSystemOptions)
       localStorage.removeItem(LEGACY_SAVE_KEY);
       localStorage.removeItem(AUTOSAVE_KEY);
     }
-  }, [setPlayer, setGates, setGold, setGameTime, setDaily, setLog]);
+  }, [isCurrentSaveGeneration, setPlayer, setGates, setGold, setGameTime, setDaily, setLog]);
 
   const deleteAllSaveData = useCallback(() => {
+    if (!isCurrentSaveGeneration()) return;
     const keysToRemove: string[] = [];
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);
@@ -482,7 +486,7 @@ export function useSaveSystem({ state, setters, logPush }: UseSaveSystemOptions)
     }
     keysToRemove.forEach((k) => localStorage.removeItem(k));
     window.location.reload();
-  }, []);
+  }, [isCurrentSaveGeneration]);
 
   // Load game on startup
   useEffect(() => {

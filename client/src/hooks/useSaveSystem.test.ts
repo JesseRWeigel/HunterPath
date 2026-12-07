@@ -262,6 +262,44 @@ describe("manual checkpoints", () => {
     expect(logPush).toHaveBeenLastCalledWith("Could not save a manual checkpoint. Your previous checkpoint was kept.");
   });
 
+  it.each(["resetGame", "deleteAllSaveData"] as const)(
+    "leaves a newer import untouched when a stale tab calls %s",
+    (action) => {
+      const notify = vi.spyOn(window, "alert").mockImplementation(() => {});
+      const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+      const { result, setGold } = renderSaveSystem();
+      const imported = JSON.stringify({ player: createInitialPlayer(), gold: 456 });
+      const keys = [SAVE, AUTOSAVE, BACKUP, CHECKPOINT];
+      keys.forEach(key => localStorage.setItem(key, imported));
+      localStorage.setItem(IMPORT_GENERATION, "after-import");
+      setGold.mockClear();
+
+      act(() => result.current[action]());
+      for (const key of keys) expect(localStorage.getItem(key)).toBe(imported);
+      expect(localStorage.getItem(IMPORT_GENERATION)).toBe("after-import");
+      expect(setGold).not.toHaveBeenCalled();
+      expect(confirm).not.toHaveBeenCalled();
+      expect(notify).toHaveBeenCalledWith(expect.stringMatching(/reload/i));
+    },
+  );
+
+  it("rechecks the import marker after Reset confirmation", () => {
+    const imported = JSON.stringify({ player: createInitialPlayer(), gold: 456 });
+    const notify = vi.spyOn(window, "alert").mockImplementation(() => {});
+    vi.spyOn(window, "confirm").mockImplementation(() => {
+      localStorage.setItem(AUTOSAVE, imported);
+      localStorage.setItem(IMPORT_GENERATION, "import-during-confirmation");
+      return true;
+    });
+    const { result, setGold } = renderSaveSystem();
+    setGold.mockClear();
+
+    act(() => result.current.resetGame());
+    expect(localStorage.getItem(AUTOSAVE)).toBe(imported);
+    expect(setGold).not.toHaveBeenCalled();
+    expect(notify).toHaveBeenCalledWith(expect.stringMatching(/reload/i));
+  });
+
   it("clears all active save slots only after reset is confirmed", () => {
     const previous = JSON.stringify({ player: createInitialPlayer(), gold: 140 });
     localStorage.setItem(SAVE, previous);
