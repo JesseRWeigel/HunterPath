@@ -6,6 +6,9 @@ import HuntersPath from "./HuntersPath";
 
 vi.mock("@/hooks/useAudio", () => ({
   useAudio: () => ({
+    playSound: vi.fn(),
+    playMusic: vi.fn(),
+    stopMusic: vi.fn(),
     soundEnabled: false,
     musicEnabled: false,
     volume: 0,
@@ -184,3 +187,23 @@ it.each([false, true])("loads the intended slot after upgrading a legacy mirrore
     vi.useRealTimers();
   }
 }, 15000);
+
+it.each(["{Enter}", " "])("starts a desktop gate from the keyboard with %j", async (key) => {
+  vi.stubGlobal("matchMedia", vi.fn(() => ({
+    matches: false,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  })));
+  const user = userEvent.setup();
+  render(<HuntersPath />);
+  const gates = screen.getAllByRole("button", { name: /^Enter /i });
+  const [firstGate] = gates;
+  expect(firstGate).toBeEnabled();
+  expect(firstGate).toHaveAccessibleDescription(/Power.*Recommended:.*EXP/);
+  firstGate.focus();
+  expect(firstGate).toHaveFocus();
+  await user.keyboard(key);
+
+  expect(screen.getByText("Click to skip")).toBeInTheDocument();
+  expect(gates.every((gate) => (gate as HTMLButtonElement).disabled)).toBe(true);
+});
