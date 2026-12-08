@@ -125,6 +125,50 @@ describe("save recovery", () => {
     },
   );
 
+  it("prevents a healthy open tab from restoring progress discarded by Start Fresh", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    const previous = JSON.stringify({ player: createInitialPlayer(), gold: 321 });
+    for (const key of [AUTOSAVE, CHECKPOINT, BACKUP, SAVE]) localStorage.setItem(key, previous);
+    localStorage.setItem(IMPORT_GENERATION, "shared-generation");
+    localStorage.setItem("other-app", "keep");
+    const sibling = renderSaveSystem(321);
+
+    localStorage.setItem(AUTOSAVE, "{");
+    const recovery = renderSaveSystem();
+    expect(recovery.setShowRecovery).toHaveBeenCalledWith(true);
+    act(() => recovery.result.current.handleRecoveryFresh());
+    act(() => document.dispatchEvent(new Event("visibilitychange")));
+    act(() => sibling.result.current.saveGame());
+
+    for (const key of [AUTOSAVE, CHECKPOINT, BACKUP, SAVE]) expect(localStorage.getItem(key)).toBeNull();
+    expect(localStorage.getItem(IMPORT_GENERATION)).not.toBe("shared-generation");
+    expect(localStorage.getItem("other-app")).toBe("keep");
+    expect(sibling.logPush).toHaveBeenLastCalledWith(expect.stringMatching(/reload/i));
+  });
+
+  it("keeps the recovery screen and backup when Start Fresh cannot invalidate old tabs", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const notify = vi.spyOn(window, "alert").mockImplementation(() => {});
+    const backup = JSON.stringify({ player: createInitialPlayer(), gold: 321 });
+    localStorage.setItem(AUTOSAVE, "{");
+    localStorage.setItem(BACKUP, backup);
+    const { result, setShowRecovery } = renderSaveSystem();
+    const setItem = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
+      if (key === IMPORT_GENERATION) throw new DOMException("Quota exceeded", "QuotaExceededError");
+      setItem.call(this, key, value);
+    });
+
+    act(() => result.current.handleRecoveryFresh());
+    expect(setShowRecovery).toHaveBeenCalledWith(true);
+    expect(setShowRecovery).not.toHaveBeenCalledWith(false);
+    expect(localStorage.getItem(AUTOSAVE)).toBe("{");
+    expect(localStorage.getItem(BACKUP)).toBe(backup);
+    expect(notify).toHaveBeenCalledWith(expect.stringMatching(/progress was kept/i));
+  });
+
   it("does not autosave the outgoing game after restoring a backup", () => {
     const autosave = JSON.stringify({ player: createInitialPlayer(), gold: 123 });
     const backup = JSON.stringify({ player: createInitialPlayer(), gold: 321 });
