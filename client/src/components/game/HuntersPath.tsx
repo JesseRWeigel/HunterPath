@@ -2720,52 +2720,59 @@ export default function HuntersPath() {
                   .map((g) => {
                     const tooHard = pPower < g.recommended * 0.8; // Made slightly easier
                     return (
-                      <div
+                      <button
                         key={g.id}
-                        className={`bg-zinc-800/30 border rounded-lg p-4 transition-colors cursor-pointer group ${
+                        type="button"
+                        aria-label={`Enter ${g.name} (${g.rank}-Rank)`}
+                        aria-describedby={`gate-power-${g.id} gate-recommended-${g.id} ${
+                          (g.modifiers || []).length > 0 ? `gate-modifiers-${g.id} ` : ""
+                        }gate-reward-${g.id}`}
+                        disabled={inRun || Boolean(bossIntro)}
+                        className={`bg-zinc-800/30 border rounded-lg p-4 text-left transition-colors cursor-pointer group focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-400 disabled:cursor-not-allowed ${
                           tooHard
                             ? "border-red-700 opacity-75 hover:border-red-500/50"
                             : "border-zinc-700 hover:border-violet-500/50"
                         }`}
-                        onClick={() => !inRun && startGate(g)}
+                        onClick={() => startGate(g)}
                       >
-                        <div className="flex items-center justify-between mb-3">
-                          <div className="flex items-center space-x-2">
-                            <div
+                        <span className="flex items-center justify-between mb-3">
+                          <span className="flex items-center space-x-2">
+                            <span
                               className={`w-8 h-8 ${
                                 RANK_COLORS[g.rank as keyof typeof RANK_COLORS]
                               } rounded-full flex items-center justify-center text-white font-bold text-sm`}
                             >
                               {g.rank}
-                            </div>
+                            </span>
                             <span className="font-bold text-zinc-100">
                               {g.name}
                             </span>
                             {tooHard && (
                               <i className="fas fa-exclamation-triangle text-red-400 text-sm"></i>
                             )}
-                          </div>
-                          <div className="text-right">
-                            <div className="text-sm text-zinc-400">Power</div>
-                            <div
-                              className={`font-bold ${
+                          </span>
+                          <span id={`gate-power-${g.id}`} className="block text-right">
+                            <span className="block text-sm text-zinc-400">Power</span>
+                            <span
+                              className={`block font-bold ${
                                 tooHard ? "text-red-400" : "text-green-400"
                               }`}
                             >
                               {fmt(g.power)}
-                            </div>
-                          </div>
-                        </div>
-                        <div
-                          className={`text-sm mb-2 ${
+                            </span>
+                          </span>
+                        </span>
+                        <span
+                          id={`gate-recommended-${g.id}`}
+                          className={`block text-sm mb-2 ${
                             tooHard ? "text-red-400" : "text-zinc-400"
                           }`}
                         >
                           Recommended: {fmt(g.recommended)}{" "}
                           {tooHard && "(Too Dangerous!)"}
-                        </div>
+                        </span>
                         {(g.modifiers || []).length > 0 && (
-                          <div className="flex flex-wrap gap-1 mt-1">
+                          <span id={`gate-modifiers-${g.id}`} className="flex flex-wrap gap-1 mt-1">
                             {(g.modifiers || []).map(mod => (
                               <span
                                 key={mod.id}
@@ -2781,20 +2788,20 @@ export default function HuntersPath() {
                                 {mod.icon} {mod.name}
                               </span>
                             ))}
-                          </div>
+                          </span>
                         )}
-                        <div className="flex justify-between items-center">
+                        <span className="flex justify-between items-center">
                           <span className="text-xs text-zinc-500">
                             Gate ID: {g.id.slice(0, 3).toUpperCase()}
                           </span>
-                          <div className="flex items-center space-x-1 text-xs text-zinc-400">
+                          <span id={`gate-reward-${g.id}`} className="flex items-center space-x-1 text-xs text-zinc-400">
                             <i className="fas fa-trophy"></i>
                             <span>
                               +{fmt(Math.floor(g.recommended * 1.1))} EXP
                             </span>
-                          </div>
-                        </div>
-                      </div>
+                          </span>
+                        </span>
+                      </button>
                     );
                   })}
               </div>
