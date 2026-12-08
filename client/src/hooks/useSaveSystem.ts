@@ -418,17 +418,36 @@ export function useSaveSystem({ state, setters, logPush }: UseSaveSystemOptions)
     return false;
   }, []);
 
-  const handleRecoveryFresh = useCallback(() => {
-    if (!isCurrentSaveGeneration()) return;
+  const clearSaveData = useCallback(() => {
+    if (!isCurrentSaveGeneration()) return false;
+    // Invalidate already-open tabs before removing slots. The existing marker
+    // lives outside the save prefix, so it survives deletion but isn't exported.
+    try {
+      const generation = crypto.getRandomValues(new Uint32Array(4)).join("-");
+      localStorage.setItem(IMPORT_GENERATION_KEY, generation);
+    } catch (error) {
+      console.warn("[save-recovery] Failed to change save generation:", error);
+      alert("Could not delete save data safely. Your saved progress was kept.");
+      return false;
+    }
+    // Reload can hide this document, which would otherwise save the old game again.
+    canPersist.current = false;
     const keysToRemove: string[] = [];
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);
-      if (key && key.startsWith("hunters-path-")) keysToRemove.push(key);
+      if (key && key.startsWith("hunters-path-")) {
+        keysToRemove.push(key);
+      }
     }
     keysToRemove.forEach((k) => localStorage.removeItem(k));
+    return true;
+  }, [isCurrentSaveGeneration]);
+
+  const handleRecoveryFresh = useCallback(() => {
+    if (!clearSaveData()) return;
     setShowRecovery(false);
     window.location.reload();
-  }, [isCurrentSaveGeneration, setShowRecovery]);
+  }, [clearSaveData, setShowRecovery]);
 
   const handleRecoveryBackup = useCallback(() => {
     if (!isCurrentSaveGeneration()) return;
@@ -476,29 +495,8 @@ export function useSaveSystem({ state, setters, logPush }: UseSaveSystemOptions)
   }, [isCurrentSaveGeneration, setPlayer, setGates, setGold, setGameTime, setDaily, setLog]);
 
   const deleteAllSaveData = useCallback(() => {
-    if (!isCurrentSaveGeneration()) return;
-    // Invalidate already-open tabs before removing slots. The existing marker
-    // lives outside the save prefix, so it survives deletion but isn't exported.
-    try {
-      const generation = crypto.getRandomValues(new Uint32Array(4)).join("-");
-      localStorage.setItem(IMPORT_GENERATION_KEY, generation);
-    } catch (error) {
-      console.warn("[save-recovery] Failed to change save generation:", error);
-      alert("Could not delete save data safely. Your saved progress was kept.");
-      return;
-    }
-    // Reload can hide this document, which would otherwise save the old game again.
-    canPersist.current = false;
-    const keysToRemove: string[] = [];
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      if (key && key.startsWith("hunters-path-")) {
-        keysToRemove.push(key);
-      }
-    }
-    keysToRemove.forEach((k) => localStorage.removeItem(k));
-    window.location.reload();
-  }, [isCurrentSaveGeneration]);
+    if (clearSaveData()) window.location.reload();
+  }, [clearSaveData]);
 
   // Load game on startup
   useEffect(() => {
