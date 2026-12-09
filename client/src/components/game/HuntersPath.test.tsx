@@ -233,3 +233,26 @@ it("opens and closes desktop item details from its focused inventory button", as
   expect(details).toHaveAttribute("aria-expanded", "false");
   expect(screen.queryByText("20/100")).not.toBeInTheDocument();
 });
+
+it("keeps mobile manual checkpoints available only outside a gate run", () => {
+  render(<HuntersPath />);
+  const openSettings = () => {
+    fireEvent.click(screen.getByRole("button", { name: /Manage/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Settings/ }));
+  };
+  const save = () => screen.getByRole("button", { name: "Save Game" });
+  const load = () => screen.getByRole("button", { name: "Load Game" });
+
+  openSettings();
+  expect(save()).toBeEnabled();
+  expect(load()).toBeEnabled();
+
+  fireEvent.click(screen.getByRole("button", { name: "Combat" }));
+  fireEvent.click(screen.getAllByRole("button", { name: /~\d+ EXP/ })[0]);
+  fireEvent.click(screen.getByText("Tap to skip"));
+  openSettings();
+
+  expect(save()).toBeDisabled();
+  expect(load()).toBeDisabled();
+  expect(screen.getByText("Finish the current gate before saving or loading.")).toBeInTheDocument();
+});
