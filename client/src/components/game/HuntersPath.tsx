@@ -731,8 +731,12 @@ export default function HuntersPath() {
     return filtered;
   }
 
-  // Enhanced Inventory Component
-  function EnhancedInventory() {
+  const toggleItemDetails = (id: string) => {
+    setShowItemDetails(current => current === id ? null : id);
+  };
+
+  // Render inline so game state updates do not remount focused inventory controls.
+  function renderEnhancedInventory() {
     const filteredItems = getFilteredAndSortedItems();
     const equipmentSlots = [
       { key: "weapon" as const, name: "Weapon", icon: "fas fa-hand-fist" },
@@ -841,9 +845,7 @@ export default function HuntersPath() {
                   if ((e.target as HTMLElement).closest("button")) {
                     return;
                   }
-                  setShowItemDetails(
-                    showItemDetails === item.id ? null : item.id
-                  );
+                  toggleItemDetails(item.id);
                 }}
               >
                 <div className="flex items-center justify-between">
@@ -918,10 +920,13 @@ export default function HuntersPath() {
                       </Btn>
                     )}
                     <button
-                      onClick={() => {}}
-                      className="text-zinc-400 hover:text-zinc-300 text-xs"
+                      type="button"
+                      onClick={() => toggleItemDetails(item.id)}
+                      aria-label={`Details for ${item.name}`}
+                      aria-expanded={showItemDetails === item.id}
+                      className="px-2 py-1 rounded text-zinc-400 hover:text-zinc-300 text-xs focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400"
                     >
-                      <i className="fas fa-info-circle"></i>
+                      <i className="fas fa-info-circle" aria-hidden="true"></i>
                     </button>
                   </div>
                 </div>
@@ -3022,7 +3027,7 @@ export default function HuntersPath() {
                   </AccordionTrigger>
                   <AccordionContent>
                     <div className="max-h-96 overflow-y-auto">
-                      <EnhancedInventory />
+                      {renderEnhancedInventory()}
                     </div>
                   </AccordionContent>
                 </AccordionItem>

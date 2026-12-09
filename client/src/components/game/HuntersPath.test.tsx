@@ -207,3 +207,29 @@ it.each(["{Enter}", " "])("starts a desktop gate from the keyboard with %j", asy
   expect(screen.getByText("Click to skip")).toBeInTheDocument();
   expect(gates.every((gate) => (gate as HTMLButtonElement).disabled)).toBe(true);
 });
+
+it("opens and closes desktop item details from its focused inventory button", async () => {
+  vi.stubGlobal("matchMedia", vi.fn(() => ({
+    matches: false,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  })));
+  const user = userEvent.setup();
+  render(<HuntersPath />);
+  await user.click(screen.getByRole("button", { name: /^Inventory\s*1$/i }));
+
+  const details = screen.getByRole("button", { name: "Details for Spare sword" });
+  expect(details).toHaveAttribute("aria-expanded", "false");
+  expect(screen.queryByText("20/100")).not.toBeInTheDocument();
+
+  details.focus();
+  await user.keyboard("{Enter}");
+  expect(details).toHaveFocus();
+  expect(details).toHaveAttribute("aria-expanded", "true");
+  expect(screen.getByText("20/100")).toBeVisible();
+
+  await user.keyboard(" ");
+  expect(details).toHaveFocus();
+  expect(details).toHaveAttribute("aria-expanded", "false");
+  expect(screen.queryByText("20/100")).not.toBeInTheDocument();
+});
