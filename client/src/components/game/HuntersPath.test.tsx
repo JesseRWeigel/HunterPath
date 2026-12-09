@@ -256,3 +256,25 @@ it("keeps mobile manual checkpoints available only outside a gate run", () => {
   expect(load()).toBeDisabled();
   expect(screen.getByText("Finish the current gate before saving or loading.")).toBeInTheDocument();
 });
+
+it.each([true, false])("shows recovery before gameplay and restores a backup (mobile=%s)", (mobile) => {
+  vi.stubGlobal("matchMedia", vi.fn(() => ({
+    matches: mobile,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  })));
+  const autosave = "hunters-path-autosave";
+  const backup = "hunters-path-backup";
+  const backupBytes = localStorage.getItem(autosave)!;
+  localStorage.setItem(backup, backupBytes);
+  localStorage.setItem(autosave, "{");
+
+  render(<HuntersPath />);
+  expect(screen.getByRole("heading", { name: "Save Data Corrupted" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Manage" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Start Fresh" })).toBeInTheDocument();
+  expect(localStorage.getItem(autosave)).toBe("{");
+  fireEvent.click(screen.getByRole("button", { name: "Load Backup" }));
+  expect(localStorage.getItem(autosave)).toBe(backupBytes);
+  expect(localStorage.getItem(backup)).toBe(backupBytes);
+});

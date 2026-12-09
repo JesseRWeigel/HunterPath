@@ -1137,6 +1137,45 @@ export default function HuntersPath() {
     />
   );
 
+  // Show recovery before either layout so mobile users can restore progress.
+  if (showRecovery) {
+    const backupExists = localStorage.getItem("hunters-path-backup") !== null;
+    return (
+      <div className="min-h-screen game-gradient font-game text-zinc-100 flex items-center justify-center p-4">
+        <div className="bg-zinc-900 border border-red-500/50 rounded-2xl p-8 max-w-md w-full shadow-2xl space-y-6 text-center">
+          <div className="text-red-400 text-5xl mb-2"><i className="fas fa-exclamation-triangle"></i></div>
+          <h2 className="text-2xl font-bold text-red-300">Save Data Corrupted</h2>
+          <p className="text-zinc-400 text-sm">
+            Your save data could not be loaded. This can happen if browser storage was cleared or data was corrupted.
+          </p>
+          <div className="space-y-3">
+            {backupExists && (
+              <button
+                onClick={handleRecoveryBackup}
+                className="w-full py-3 px-4 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-lg transition-colors"
+              >
+                <i className="fas fa-history mr-2"></i>
+                Load Backup
+              </button>
+            )}
+            <button
+              onClick={handleRecoveryFresh}
+              className="w-full py-3 px-4 bg-zinc-700 hover:bg-zinc-600 text-white font-bold rounded-lg transition-colors"
+            >
+              <i className="fas fa-redo mr-2"></i>
+              Start Fresh
+            </button>
+          </div>
+          {backupExists && (
+            <p className="text-zinc-500 text-xs">
+              The backup is from your previous save before the last auto-save.
+            </p>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   if (isMobile) {
     return (
       <>
@@ -1477,44 +1516,6 @@ export default function HuntersPath() {
     );
   }
 
-  {/* Save corruption recovery dialog */}
-  if (showRecovery) {
-    const backupExists = localStorage.getItem("hunters-path-backup") !== null;
-    return (
-      <div className="min-h-screen game-gradient font-game text-zinc-100 flex items-center justify-center p-4">
-        <div className="bg-zinc-900 border border-red-500/50 rounded-2xl p-8 max-w-md w-full shadow-2xl space-y-6 text-center">
-          <div className="text-red-400 text-5xl mb-2"><i className="fas fa-exclamation-triangle"></i></div>
-          <h2 className="text-2xl font-bold text-red-300">Save Data Corrupted</h2>
-          <p className="text-zinc-400 text-sm">
-            Your save data could not be loaded. This can happen if browser storage was cleared or data was corrupted.
-          </p>
-          <div className="space-y-3">
-            {backupExists && (
-              <button
-                onClick={handleRecoveryBackup}
-                className="w-full py-3 px-4 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-lg transition-colors"
-              >
-                <i className="fas fa-history mr-2"></i>
-                Load Backup
-              </button>
-            )}
-            <button
-              onClick={handleRecoveryFresh}
-              className="w-full py-3 px-4 bg-zinc-700 hover:bg-zinc-600 text-white font-bold rounded-lg transition-colors"
-            >
-              <i className="fas fa-redo mr-2"></i>
-              Start Fresh
-            </button>
-          </div>
-          {backupExists && (
-            <p className="text-zinc-500 text-xs">
-              The backup is from your previous save before the last auto-save.
-            </p>
-          )}
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div className="min-h-screen game-gradient font-game text-zinc-100 p-4">
