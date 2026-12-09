@@ -116,6 +116,7 @@ export function MobileLayout(props: MobileLayoutProps) {
             onEquipItem={props.onEquipItem}
             onUnequipItem={props.onUnequipItem}
             onUseRune={props.onUseRune}
+            inRun={isRunning}
             onSave={props.onSave}
             onLoad={props.onLoad}
             onRequestRebirth={props.onRequestRebirth}

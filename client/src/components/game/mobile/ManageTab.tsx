@@ -15,6 +15,7 @@ interface ManageTabProps {
   onEquipItem: (itemId: string) => void;
   onUnequipItem: (slot: string) => void;
   onUseRune: (itemId: string) => void;
+  inRun: boolean;
   onSave: () => void;
   onLoad: () => void;
   onRequestRebirth: () => void;
@@ -64,7 +65,7 @@ export function ManageTab({
   soundEnabled, musicEnabled, volume,
   onAllocateStat, onTrain, onBuyItem,
   onEquipItem, onUnequipItem, onUseRune,
-  onSave, onLoad, onRequestRebirth, onReset,
+  inRun, onSave, onLoad, onRequestRebirth, onReset,
   onSetSoundEnabled, onSetMusicEnabled, onSetVolume,
 }: ManageTabProps) {
   const hasPoints = (player.points ?? 0) > 0;
@@ -279,13 +280,16 @@ export function ManageTab({
           />
           {/* Save / Load */}
           <div className="flex gap-2">
-            <button onClick={onSave} className="flex-1 bg-zinc-800 rounded-lg py-2.5 text-sm text-zinc-200 active:bg-zinc-700">
+            <button onClick={onSave} disabled={inRun} className="flex-1 bg-zinc-800 rounded-lg py-2.5 text-sm text-zinc-200 active:bg-zinc-700 disabled:opacity-40">
               Save Game
             </button>
-            <button onClick={onLoad} className="flex-1 bg-zinc-800 rounded-lg py-2.5 text-sm text-zinc-200 active:bg-zinc-700">
+            <button onClick={onLoad} disabled={inRun} className="flex-1 bg-zinc-800 rounded-lg py-2.5 text-sm text-zinc-200 active:bg-zinc-700 disabled:opacity-40">
               Load Game
             </button>
           </div>
+          {inRun && (
+            <p className="text-xs text-zinc-400">Finish the current gate before saving or loading.</p>
+          )}
           {/* Rebirth */}
           {(player.level ?? 0) >= 50 && (
             <button
