@@ -61,3 +61,31 @@ it("does not replace forfeited quests until the next local calendar day", () => 
   expect(logPush).toHaveBeenCalledTimes(2);
   unmount();
 });
+
+it("preserves completed daily quests when asked to forfeit", () => {
+  const today = new Date().toDateString();
+  const quests = generateDailyQuests(1, 42);
+  const initial: Daily = {
+    active: true,
+    availableQuests: quests,
+    completedQuests: quests.map((quest) => quest.id),
+    completed: true,
+    penaltyArmed: false,
+    questReputation: 42,
+    lastResetDate: today,
+  };
+  const logPush = vi.fn();
+  const { result } = renderHook(() => {
+    const [daily, setDaily] = useState(initial);
+    const [player, setPlayer] = useState<Player>(createInitialPlayer);
+    const [gold, setGold] = useState(0);
+    const actions = useDailyQuests({
+      daily, setDaily, player, setPlayer, gold, setGold, logPush,
+      runAchievementCheck: vi.fn(),
+    });
+    return { daily, ...actions };
+  });
+  act(() => result.current.forfeitDaily());
+  expect(result.current.daily).toEqual(initial);
+  expect(logPush).not.toHaveBeenCalled();
+});
