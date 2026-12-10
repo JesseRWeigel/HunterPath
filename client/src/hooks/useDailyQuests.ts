@@ -206,7 +206,7 @@ export function useDailyQuests({
   }
 
   function forfeitDaily() {
-    if (!daily.active) return;
+    if (!daily.active || daily.completed) return;
 
     setDaily({
       active: false,

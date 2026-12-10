@@ -28,6 +28,8 @@ export function LogTab({ daily, log, player, onForfeitDaily }: LogTabProps) {
   const completedIds: string[] = daily?.completedQuests ?? [];
   const completedCount = quests.filter((q) => completedIds.includes(q.id)).length;
   const allDone = daily?.completed === true;
+  const canForfeit = daily?.active === true && !allDone;
+  const questStatus = allDone ? "Complete ✓" : canForfeit ? "Active" : daily?.penaltyArmed ? "Forfeited" : "Inactive";
 
   return (
     <div className="p-3 space-y-3 pb-4">
@@ -43,15 +45,17 @@ export function LogTab({ daily, log, player, onForfeitDaily }: LogTabProps) {
                   : "bg-violet-900/60 text-violet-400"
               }`}
             >
-              {allDone ? "Complete ✓" : "Active"}
+              {questStatus}
             </span>
           </div>
-          <button
-            onClick={onForfeitDaily}
-            className="text-xs text-zinc-600 active:text-red-400 py-1 px-2"
-          >
-            Forfeit
-          </button>
+          {canForfeit && (
+            <button
+              onClick={onForfeitDaily}
+              className="text-xs text-zinc-600 active:text-red-400 py-1 px-2"
+            >
+              Forfeit
+            </button>
+          )}
         </div>
 
         {/* Overall progress bar */}
