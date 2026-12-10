@@ -296,8 +296,9 @@ export function useCombatEngine({
           if (drop) {
             trackQuestProgress("item_gained");
           }
-          // Check if player took no damage for challenge quests
-          if (player.hp === player.maxHp) {
+          // Fight damage includes the winning tick and is not erased by healing.
+          const noDamageClear = combatDamageTakenRef.current === 0;
+          if (noDamageClear) {
             trackQuestProgress("gate_completed_no_damage");
           }
 
@@ -361,7 +362,7 @@ export function useCombatEngine({
               spiritBound: false, // updated later if binding succeeds
             })
           );
-          runAchievementCheck(player.hp === player.maxHp);
+          runAchievementCheck(noDamageClear);
 
           // Automatically attempt spirit binding with visual sequence
           const bindBoost = (prestigeUpgrades["bind_chance"] || 0) * 0.03;
