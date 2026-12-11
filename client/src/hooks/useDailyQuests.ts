@@ -106,6 +106,9 @@ export function useDailyQuests({
     if (!daily.active || daily.completed) return;
 
     setDaily((d) => {
+      // A combat callback can still hold the state from before a forfeit.
+      if (!d.active || d.completed) return d;
+
       const updatedQuests = d.availableQuests.map((t) =>
         t.id === id ? { ...t, have: clamp(t.have + 1, 0, t.need) } : t
       );
