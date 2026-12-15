@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { audioManager } from "@/lib/audioManager";
 import type { SoundName, MusicName } from "@/lib/audioManager";
 
@@ -10,6 +10,7 @@ export function useAudio() {
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [musicEnabled, setMusicEnabled] = useState(true);
   const [volume, setVolume] = useState(0.7);
+  const gameplayMusicChosen = useRef(false);
 
   // Sync audioManager with React state
   useEffect(() => {
@@ -26,6 +27,7 @@ export function useAudio() {
 
   // Map legacy music names to MusicName type
   const playMusic = useCallback((musicName: string, loop: boolean = true) => {
+    gameplayMusicChosen.current = true;
     const nameMap: Record<string, MusicName> = {
       ambient_music: "ambient",
       combat_music: "combat",
@@ -40,6 +42,7 @@ export function useAudio() {
   }, []);
 
   const stopMusic = useCallback(() => {
+    gameplayMusicChosen.current = true;
     audioManager.stopMusic(true);
   }, []);
 
@@ -55,28 +58,24 @@ export function useAudio() {
     setMusicEnabled((prev) => !prev);
   }, []);
 
-  // Start ambient music after first user interaction (browsers block autoplay)
+  // Both the first gesture and the fallback timer only get one chance to fill
+  // an empty soundtrack. Neither should override a gameplay music decision.
   useEffect(() => {
-    let started = false;
+    const events = ["click", "touchstart", "keydown"] as const;
+    const cleanup = () => {
+      clearTimeout(timer);
+      for (const event of events) document.removeEventListener(event, startMusic);
+    };
     const startMusic = () => {
-      if (started) return;
-      started = true;
-      playMusic("ambient_music");
-      document.removeEventListener("click", startMusic);
-      document.removeEventListener("touchstart", startMusic);
-      document.removeEventListener("keydown", startMusic);
+      cleanup();
+      if (!gameplayMusicChosen.current && !audioManager.currentTrack) {
+        audioManager.playMusic("ambient");
+      }
     };
-    document.addEventListener("click", startMusic, { once: false });
-    document.addEventListener("touchstart", startMusic, { once: false });
-    document.addEventListener("keydown", startMusic, { once: false });
-    // Also try immediately in case autoplay is allowed
-    setTimeout(() => playMusic("ambient_music"), 2000);
-    return () => {
-      document.removeEventListener("click", startMusic);
-      document.removeEventListener("touchstart", startMusic);
-      document.removeEventListener("keydown", startMusic);
-    };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+    const timer = setTimeout(startMusic, 2000);
+    for (const event of events) document.addEventListener(event, startMusic);
+    return cleanup;
+  }, []);
 
   return {
     playSound,
