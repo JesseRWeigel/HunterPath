@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useId, useState } from "react";
 import {
   Dialog,
   DialogContent,
@@ -37,6 +37,7 @@ export function Settings({
   onImportSave,
   onDeleteSave,
 }: SettingsProps) {
+  const audioId = useId();
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   function handleDeleteSave() {
@@ -71,12 +72,13 @@ export function Settings({
             <div className="space-y-4 bg-zinc-800/50 rounded-lg p-4">
               {/* Volume Slider */}
               <div className="flex items-center justify-between">
-                <label className="text-sm text-zinc-200 flex items-center gap-2">
+                <label htmlFor={`${audioId}-volume`} className="text-sm text-zinc-200 flex items-center gap-2">
                   <i className="fas fa-volume-up text-violet-400 w-4 text-center"></i>
                   Volume
                 </label>
                 <div className="flex items-center gap-3">
                   <input
+                    id={`${audioId}-volume`}
                     type="range"
                     min="0"
                     max="1"
@@ -93,11 +95,12 @@ export function Settings({
 
               {/* Sound Toggle */}
               <div className="flex items-center justify-between">
-                <label className="text-sm text-zinc-200 flex items-center gap-2">
+                <label htmlFor={`${audioId}-sound`} className="text-sm text-zinc-200 flex items-center gap-2">
                   <i className="fas fa-volume-up text-green-400 w-4 text-center"></i>
                   Sound Effects
                 </label>
                 <Switch
+                  id={`${audioId}-sound`}
                   checked={soundEnabled}
                   onCheckedChange={onSetSoundEnabled}
                   className="data-[state=checked]:bg-violet-600"
@@ -106,11 +109,12 @@ export function Settings({
 
               {/* Music Toggle */}
               <div className="flex items-center justify-between">
-                <label className="text-sm text-zinc-200 flex items-center gap-2">
+                <label htmlFor={`${audioId}-music`} className="text-sm text-zinc-200 flex items-center gap-2">
                   <i className="fas fa-music text-blue-400 w-4 text-center"></i>
                   Music
                 </label>
                 <Switch
+                  id={`${audioId}-music`}
                   checked={musicEnabled}
                   onCheckedChange={onSetMusicEnabled}
                   className="data-[state=checked]:bg-violet-600"
