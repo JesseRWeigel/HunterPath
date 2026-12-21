@@ -114,9 +114,21 @@ export function loadStats(): GameStats {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return createInitialStats();
-    const parsed = JSON.parse(raw);
-    // Merge with defaults so new fields are always present
-    return { ...createInitialStats(), ...parsed };
+    const parsed = JSON.parse(raw) as Partial<GameStats> | null;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return createInitialStats();
+    }
+
+    // An older or damaged cache can contain a null map or invalid counts.
+    const ranks = parsed.gatesPerRank;
+    const gatesPerRank =
+      ranks && typeof ranks === "object" && !Array.isArray(ranks)
+        ? Object.fromEntries(
+            Object.entries(ranks).filter(([, count]) => Number.isSafeInteger(count) && count >= 0)
+          )
+        : {};
+
+    return { ...createInitialStats(), ...parsed, gatesPerRank };
   } catch {
     return createInitialStats();
   }

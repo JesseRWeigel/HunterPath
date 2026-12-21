@@ -189,6 +189,24 @@ describe("statsTracker", () => {
       expect(loaded).toEqual(createInitialStats());
     });
 
+    it.each([[null], [[]], ["missing ranks"]])("recovers from an invalid rank map (%j)", (ranks) => {
+      localStorage.setItem(
+        "hunters-path-statistics",
+        JSON.stringify({ totalGatesCompleted: 5, gatesPerRank: ranks })
+      );
+      const loaded = loadStats();
+      expect(loaded.totalGatesCompleted).toBe(5);
+      expect(loaded.gatesPerRank).toEqual({});
+    });
+
+    it("keeps valid rank counts when other entries are malformed", () => {
+      localStorage.setItem(
+        "hunters-path-statistics",
+        JSON.stringify({ gatesPerRank: { E: 2, D: "3", C: -1, B: 1.5, A: 0 } })
+      );
+      expect(loadStats().gatesPerRank).toEqual({ E: 2, A: 0 });
+    });
+
     it("merges with defaults for missing fields", () => {
       localStorage.setItem(
         "hunters-path-statistics",
