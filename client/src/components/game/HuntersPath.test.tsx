@@ -278,3 +278,37 @@ it.each([true, false])("shows recovery before gameplay and restores a backup (mo
   expect(localStorage.getItem(autosave)).toBe(backupBytes);
   expect(localStorage.getItem(backup)).toBe(backupBytes);
 });
+
+it.each([{}, { availableQuests: [{ id: "incomplete" }], completedQuests: [] }])(
+  "rebuilds a malformed same-day daily quest cache (%j)",
+  (lists) => {
+    localStorage.removeItem("hunters-path-autosave");
+    const key = "hunters-path-daily";
+    const today = new Date().toDateString();
+    localStorage.setItem(key, JSON.stringify({
+      active: true, completed: false, penaltyArmed: false, questReputation: 0, lastResetDate: today,
+      ...lists,
+    }));
+
+    render(<HuntersPath />);
+
+    const restored = JSON.parse(localStorage.getItem(key)!);
+    expect(restored).toMatchObject({ active: true, completedQuests: [], lastResetDate: today });
+    expect(restored.availableQuests).toHaveLength(5);
+    expect(restored.availableQuests[0]).toMatchObject({ difficulty: "easy" });
+  },
+);
+
+it("preserves a valid same-day daily forfeit with empty quest lists", () => {
+  localStorage.removeItem("hunters-path-autosave");
+  const key = "hunters-path-daily";
+  const before = JSON.stringify({
+    active: false, completed: false, penaltyArmed: true, questReputation: 42,
+    lastResetDate: new Date().toDateString(), availableQuests: [], completedQuests: [],
+  });
+  localStorage.setItem(key, before);
+
+  render(<HuntersPath />);
+
+  expect(localStorage.getItem(key)).toBe(before);
+});
