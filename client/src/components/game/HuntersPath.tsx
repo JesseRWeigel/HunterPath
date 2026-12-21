@@ -130,14 +130,23 @@ export default function HuntersPath() {
     const today = new Date().toDateString();
     const parsedDaily = safeParse<Daily>("hunters-path-daily");
 
-    if (parsedDaily) {
-      if (parsedDaily.lastResetDate === today) {
-        // Same day, restore saved state
-        return parsedDaily;
-      }
+    if (parsedDaily?.lastResetDate === today &&
+        Array.isArray(parsedDaily.completedQuests) &&
+        parsedDaily.completedQuests.every((id) => typeof id === "string") &&
+        Array.isArray(parsedDaily.availableQuests) &&
+        parsedDaily.availableQuests.every((quest) =>
+          quest != null &&
+          typeof quest.id === "string" && quest.id.length > 0 &&
+          typeof quest.name === "string" &&
+          typeof quest.description === "string" &&
+          typeof quest.type === "string" &&
+          typeof quest.difficulty === "string" &&
+          [quest.have, quest.need, quest.expReward, quest.goldReward].every(Number.isFinite)
+        )) {
+      return parsedDaily;
     }
 
-    // New day or no saved data, generate fresh daily quests
+    // New day or unusable cached quest lists, generate fresh daily quests
     const initialQuests = generateDailyQuests(1, 0);
     const newDaily = {
       active: true, // Auto-start daily quests
