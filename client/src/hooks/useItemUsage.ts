@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useRef } from "react";
 import { clamp, rand } from "@/lib/game/gameUtils";
 import { RANKS } from "@/lib/game/gateSystem";
 import { makeGate } from "@/lib/game/gateSystem";
@@ -39,22 +39,34 @@ export function useItemUsage({
   progressDaily: (id: string) => void;
   startGate: (g: Gate) => void;
 }) {
+  // React may batch multiple clicks before the updated inventory is rendered.
+  // Claim the item synchronously and let even older callbacks see the latest
+  // inventory, so one consumable cannot give multiple rewards.
+  const inventory = useRef({ source: player.inv, remaining: player.inv });
+  if (inventory.current.source !== player.inv) {
+    inventory.current = { source: player.inv, remaining: player.inv };
+  }
+  const claimItem = useCallback((itemId: string, type: Item["type"]) => {
+    const item = inventory.current.remaining.find((i) => i.id === itemId && i.type === type);
+    if (!item) return undefined;
+    inventory.current.remaining = inventory.current.remaining.filter((i) => i.id !== itemId);
+    return item;
+  }, []);
+
   const usePotion = useCallback(
     (itemId: string) => {
-      const idx = player.inv.findIndex((i) => i.id === itemId);
-      if (idx === -1) return;
-      const item = player.inv[idx];
-      if (item.type !== "potion") return;
+      const item = claimItem(itemId, "potion");
+      if (!item) return;
 
       const hpHeal = item.stats?.HP ?? Math.floor(player.maxHp * 0.5);
       const mpHeal = Math.floor(player.maxMp * 0.3);
 
-      setPlayer((p) => ({
+      setPlayer((p) => p.inv.some((i) => i.id === itemId && i.type === "potion") ? ({
         ...p,
         hp: clamp(p.hp + hpHeal, 0, p.maxHp),
         mp: clamp(p.mp + mpHeal, 0, p.maxMp),
         inv: p.inv.filter((i: Item) => i.id !== itemId),
-      }));
+      }) : p);
 
       triggerVisualEffect("healFlash");
       playSound("heal");
@@ -80,15 +92,13 @@ export function useItemUsage({
         }
       }
     },
-    [player, setPlayer, playSound, triggerVisualEffect, triggerParticles, logPush, inRun, running, setCombatLog, daily, progressDaily],
+    [claimItem, player, setPlayer, playSound, triggerVisualEffect, triggerParticles, logPush, inRun, running, setCombatLog, daily, progressDaily],
   );
 
   const useRune = useCallback(
     (itemId: string) => {
-      const idx = player.inv.findIndex((i) => i.id === itemId);
-      if (idx === -1) return;
-      const item = player.inv[idx];
-      if (item.type !== "rune") return;
+      const item = claimItem(itemId, "rune");
+      if (!item) return;
 
       const runeName = item.name;
 
@@ -127,14 +137,14 @@ export function useItemUsage({
         statBoost = Math.max(1, baseBoost + rand(-1, 1));
       }
 
-      setPlayer((p) => ({
+      setPlayer((p) => p.inv.some((i) => i.id === itemId && i.type === "rune") ? ({
         ...p,
         stats: {
           ...p.stats,
           [statType!]: p.stats[statType!] + statBoost,
         },
         inv: p.inv.filter((i: Item) => i.id !== itemId),
-      }));
+      }) : p);
 
       logPush(
         `Used ${item.name}! +${statBoost} ${statType} permanently. 魔力強化 (maryoku kyōka): magical enhancement.`,
@@ -150,7 +160,7 @@ export function useItemUsage({
         }
       }
     },
-    [player, setPlayer, playSound, logPush, daily, progressDaily],
+    [claimItem, player, setPlayer, playSound, logPush, daily, progressDaily],
   );
 
   const useKey = useCallback(() => {
