@@ -112,5 +112,10 @@
   },
   "optionalDependencies": {
     "bufferutil": "^4.0.8"
+  },
+  "overrides": {
+    "@tailwindcss/typography": {
+      "postcss-selector-parser": ">=6.1.6 <7"
+    }
   }
 }
