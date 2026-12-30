@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { HP_RESTORE_FRACTION, MP_RESTORE_FRACTION } from "@/lib/game/levelUpLogic";
 import { playerPower } from "@/lib/game/gameLogic";
 import { generateGatePool } from "@/lib/game/gateSystem";
 import { RANK_MILESTONES } from "@/lib/game/constants";
@@ -148,8 +149,8 @@ export function useLevelUp({
         points,
         maxHp,
         maxMp,
-        hp: Math.max(p.hp, Math.floor(maxHp * 0.6)),
-        mp: Math.max(p.mp, Math.floor(maxMp * 0.5)),
+        hp: leveledUp ? Math.max(p.hp, Math.floor(maxHp * HP_RESTORE_FRACTION)) : p.hp,
+        mp: leveledUp ? Math.max(p.mp, Math.floor(maxMp * MP_RESTORE_FRACTION)) : p.mp,
       };
     });
   }

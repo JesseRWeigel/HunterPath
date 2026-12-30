@@ -11,7 +11,7 @@ function setup(exp: number, inRun = false) {
   const noop = () => {};
   const hook = renderHook(() => {
     const [player, setPlayer] = useState(() => ({
-      ...createInitialPlayer(), exp, expNext: 24, fatigue: 20, points: 0,
+      ...createInitialPlayer(), exp, expNext: 24, fatigue: 20, points: 0, hp: 10, mp: 5, maxHp: 100, maxMp: 50,
     }));
     const [gold, setGold] = useState(0);
     const [, setGates] = useState<Gate[]>([]);
@@ -45,6 +45,8 @@ it.each([
 
   expect(result.current.player.exp).toBe(gained);
   expect(result.current.player.fatigue).toBe(fatigue);
+  expect(result.current.player.hp).toBe(10);
+  expect(result.current.player.mp).toBe(5);
   expect(logPush).toHaveBeenCalledWith(expect.stringContaining(`+${gained} EXP`));
 });
 
@@ -56,6 +58,8 @@ it("awards work XP once and retains the gold and fatigue change", () => {
   expect(result.current.player.exp).toBe(3);
   expect(result.current.player.fatigue).toBe(28);
   expect(result.current.gold).toBe(15);
+  expect(result.current.player.hp).toBe(10);
+  expect(result.current.player.mp).toBe(5);
 });
 
 it("levels up at the exact threshold without surplus XP", () => {
@@ -66,6 +70,8 @@ it("levels up at the exact threshold without surplus XP", () => {
   expect(result.current.player.level).toBe(2);
   expect(result.current.player.exp).toBe(0);
   expect(result.current.player.points).toBe(5);
+  expect(result.current.player.hp).toBe(66);
+  expect(result.current.player.mp).toBe(27);
 });
 
 it("does not award training or work rewards during combat", () => {
