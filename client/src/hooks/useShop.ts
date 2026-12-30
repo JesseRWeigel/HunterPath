@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useLayoutEffect, useRef } from "react";
 import { rand, uid } from "@/lib/game/gameUtils";
 import type { Player } from "@/lib/game/types";
 
@@ -18,9 +18,22 @@ export function useShop({
   setGold: React.Dispatch<React.SetStateAction<number>>;
   logPush: (msg: string) => void;
 }) {
+  // Reserve purchases synchronously across both shop actions. A batched click
+  // must not reuse the gold from the last render and award unpaid items.
+  const remainingGold = useRef(gold);
+  useLayoutEffect(() => {
+    remainingGold.current = gold;
+  });
+  const reserveGold = useCallback((cost: number) => {
+    if (remainingGold.current < cost) return false;
+    remainingGold.current -= cost;
+    setGold((g) => g - cost);
+    return true;
+  }, [setGold]);
+
   const buyPotion = useCallback(() => {
     const cost = 25;
-    if (gold < cost) {
+    if (!reserveGold(cost)) {
       logPush(`Not enough gold. Need ${cost}₲ for a potion.`);
       return;
     }
@@ -29,7 +42,6 @@ export function useShop({
     const levelBonus = Math.floor((player.level ?? 1) * 1.5);
     const healAmount = Math.floor((quality / 100) * 50 + 25 + levelBonus);
 
-    setGold((g) => g - cost);
     setPlayer((p) => ({
       ...p,
       inv: [
@@ -47,7 +59,7 @@ export function useShop({
       ],
     }));
     logPush(`Purchased a Health Potion for ${cost}₲`);
-  }, [gold, player.level, setGold, setPlayer, logPush]);
+  }, [reserveGold, player.level, setPlayer, logPush]);
 
   const buyUpgrade = useCallback(
     (type: "weapon" | "armor" | "accessory") => {
@@ -73,12 +85,11 @@ export function useShop({
           break;
       }
 
-      if (gold < cost) {
+      if (!reserveGold(cost)) {
         logPush(`Not enough gold. Need ${cost}₲ for ${type} upgrade.`);
         return;
       }
 
-      setGold((g) => g - cost);
       setPlayer((p) => ({
         ...p,
         stats: {
@@ -88,7 +99,7 @@ export function useShop({
       }));
       logPush(`Purchased ${type} upgrade! +${bonus} ${statType} for ${cost}₲`);
     },
-    [gold, player.level, setGold, setPlayer, logPush],
+    [reserveGold, player.level, setPlayer, logPush],
   );
 
   return { buyPotion, buyUpgrade };
