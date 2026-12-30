@@ -86,7 +86,7 @@ export function useCombatEngine({
   trackQuestProgress: (action: string, count?: number) => void;
   handleLevelGain: (addExp: number) => void;
   queueStoryEvent: (event: { title: string; message: string; rankColor?: string }) => void;
-  startSpiritBindingSequence: (bossName: string, bossRank: string, gatePower: number) => void;
+  startSpiritBindingSequence: (bossName: string, bossRank: string, gatePower: number, success: boolean) => void;
   clearSpiritBindingState: () => void;
   updateStats: (victory: boolean, expGained: number, goldGained: number, gateRank: string) => void;
   setGameStats: React.Dispatch<React.SetStateAction<GameStats>>;
@@ -375,7 +375,8 @@ export function useCombatEngine({
             startSpiritBindingSequence(
               boss.name,
               prev.gate.rank,
-              prev.gate.power
+              prev.gate.power,
+              true // The combat roll already succeeded; animation must not reroll.
             );
           }
 

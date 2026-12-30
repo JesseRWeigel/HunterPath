@@ -4,7 +4,6 @@ import { createSpirit } from "@/lib/game/spiritSystem";
 import { RANKS } from "@/lib/game/gateSystem";
 import type { Player, RunningState, CombatResult } from "@/lib/game/types";
 import type { ParticlePreset } from "@/lib/particles";
-import { rand } from "@/lib/game/gameUtils";
 
 type BossRank = (typeof RANKS)[number];
 
@@ -53,7 +52,9 @@ export function useSpiritBinding({
   function startSpiritBindingSequence(
     bossName: string,
     bossRank: string,
-    gatePower: number
+    gatePower: number,
+    success: boolean,
+    onSuccess?: () => void
   ) {
     setSpiritBindingState({
       isActive: true,
@@ -88,10 +89,9 @@ export function useSpiritBinding({
         });
       }, 60); // Update every 60ms for smooth animation
 
-      // After 3 seconds, determine success/failure
+      // After 3 seconds, reveal the already-determined outcome
       setTimeout(() => {
-        const chance = calcBindingChance(player, RANKS.indexOf(bossRank as BossRank));
-        const success = Math.random() < chance;
+        clearInterval(bindingInterval);
 
         setSpiritBindingState((prev) => ({
           ...prev,
@@ -117,6 +117,7 @@ export function useSpiritBinding({
           }));
 
           recordSpiritBinding();
+          onSuccess?.();
           logPush(
             `${spiritBound.rarity.toUpperCase()} spirit bound: ${
               spiritBound.name
@@ -200,34 +201,13 @@ export function useSpiritBinding({
     startSpiritBindingSequence(
       bossName,
       bossRank,
-      running?.gate.power || 100
+      running?.gate.power || 100,
+      Math.random() < chance,
+      runAchievementCheck
     );
 
     // Consume MP immediately
     setPlayer((p) => ({ ...p, mp: Math.max(0, p.mp - cost) }));
-
-    // The actual binding logic will be handled in the sequence
-    // We'll update the player and stats when the sequence completes
-    setTimeout(() => {
-      if (Math.random() < chance) {
-        const pow = Math.floor(
-          5 + player.stats.INT * 0.8 + bossRankIdx * 6 + rand(0, 8)
-        );
-        const s = createSpirit(pow, bossRankIdx);
-        setPlayer((p) => ({ ...p, spirits: [...p.spirits, s] }));
-        logPush(
-          `${s.rarity.toUpperCase()} spirit bound: ${s.name}! (${
-            s.type
-          }) - +${s.power} power`
-        );
-
-        // Update statistics
-        recordSpiritBinding();
-        runAchievementCheck();
-      } else {
-        logPush("Binding failed. The shade crumbles to dust.");
-      }
-    }, 7000); // Wait for the full sequence to complete
   }
 
   return {
