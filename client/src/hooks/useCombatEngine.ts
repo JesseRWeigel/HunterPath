@@ -455,8 +455,8 @@ export function useCombatEngine({
     };
   }, [inRun, pPower, player.stats.VIT, player.maxHp, player.mp, player.hp, player.spirits]);
 
-  function startGate(g: Gate) {
-    if (inRun || bossIntro || introTimerRef.current !== null || beginCombatRef.current) return;
+  function startGate(g: Gate): boolean {
+    if (inRun || bossIntro || introTimerRef.current !== null || beginCombatRef.current) return false;
 
     // Track gate entry for exploration quests
     trackQuestProgress("gate_entered");
@@ -472,7 +472,7 @@ export function useCombatEngine({
     // Skip boss intro during auto-dungeon — go straight to combat
     if (autoDungeonRef.current) {
       beginCombat(g, line);
-      return;
+      return true;
     }
 
     // Show boss intro sequence first
@@ -482,6 +482,7 @@ export function useCombatEngine({
     introTimerRef.current = setTimeout(() => {
       beginCombat(g, line);
     }, 2500);
+    return true;
   }
 
   function beginCombat(g: Gate, dialogueLine: string) {

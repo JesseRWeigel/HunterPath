@@ -1,4 +1,4 @@
-import { useCallback, useRef } from "react";
+import { useCallback, useLayoutEffect, useRef } from "react";
 import { clamp, rand } from "@/lib/game/gameUtils";
 import { RANKS } from "@/lib/game/gateSystem";
 import { makeGate } from "@/lib/game/gateSystem";
@@ -37,7 +37,7 @@ export function useItemUsage({
   setCombatLog: React.Dispatch<React.SetStateAction<string[]>>;
   daily: Daily;
   progressDaily: (id: string) => void;
-  startGate: (g: Gate) => void;
+  startGate: (g: Gate) => boolean;
 }) {
   // React may batch multiple clicks before the updated inventory is rendered.
   // Claim the item synchronously and let even older callbacks see the latest
@@ -163,13 +163,20 @@ export function useItemUsage({
     [claimItem, player, setPlayer, playSound, logPush, daily, progressDaily],
   );
 
+  // Use the latest committed gate callback and reserve the key only when
+  // the combat engine accepts entry (not when an intro/run is already active).
+  const keyEntry = useRef({ remaining: player.keys, startGate });
+  useLayoutEffect(() => {
+    keyEntry.current = { remaining: player.keys, startGate };
+  });
   const useKey = useCallback(() => {
-    if (player.keys <= 0 || inRun) return;
+    if (keyEntry.current.remaining <= 0) return;
     const rankIdx = clamp(rand(1, 3), 0, RANKS.length - 1);
     const g = makeGate(rankIdx);
+    if (!keyEntry.current.startGate({ ...g, name: `Instant Dungeon: ${g.name}` })) return;
+    keyEntry.current.remaining--;
     setPlayer((p) => ({ ...p, keys: p.keys - 1 }));
-    startGate({ ...g, name: `Instant Dungeon: ${g.name}` });
-  }, [player.keys, inRun, setPlayer, startGate]);
+  }, [setPlayer]);
 
   return { usePotion, useRune, useKey };
 }
