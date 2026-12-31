@@ -107,6 +107,11 @@ export function useCombatEngine({
 
   const tickRef = useRef<NodeJS.Timeout | null>(null);
   const beginCombatRef = useRef(false);
+  const introTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (introTimerRef.current !== null) clearTimeout(introTimerRef.current);
+    introTimerRef.current = null;
+  }, []);
   const combatDamageDealtRef = useRef(0);
   const combatDamageTakenRef = useRef(0);
   const autoDungeonRef = useRef<boolean>(false);
@@ -451,7 +456,7 @@ export function useCombatEngine({
   }, [inRun, pPower, player.stats.VIT, player.maxHp, player.mp, player.hp, player.spirits]);
 
   function startGate(g: Gate) {
-    if (inRun || bossIntro) return;
+    if (inRun || bossIntro || introTimerRef.current !== null || beginCombatRef.current) return;
 
     // Track gate entry for exploration quests
     trackQuestProgress("gate_entered");
@@ -474,7 +479,7 @@ export function useCombatEngine({
     setBossIntro({ gate: g, boss: g.boss, dialogue: line });
 
     // Auto-proceed to combat after 2.5s
-    setTimeout(() => {
+    introTimerRef.current = setTimeout(() => {
       beginCombat(g, line);
     }, 2500);
   }
@@ -483,6 +488,12 @@ export function useCombatEngine({
     // Guard against double-call (timeout + tap)
     if (beginCombatRef.current) return;
     beginCombatRef.current = true;
+    // Skipping the intro consumes its pending transition. Otherwise the old
+    // timeout can restart combat (even after a victory) once the guard resets.
+    if (introTimerRef.current !== null) {
+      clearTimeout(introTimerRef.current);
+      introTimerRef.current = null;
+    }
     setBossIntro(null);
 
     setRunning({
