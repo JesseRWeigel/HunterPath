@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useLayoutEffect, useRef } from "react";
 import { createInitialPlayer } from "@/lib/game/gameLogic";
 import { generateGatePool } from "@/lib/game/gateSystem";
 import { PRESTIGE_UPGRADES } from "@/lib/game/constants";
@@ -59,20 +59,29 @@ export function useRebirth({
     );
   }, [player, setPlayer, setGold, setGates, setRebirthModalOpen, prestigeUpgrades, logPush]);
 
+  // Reserve the points and the next level together, including clicks batched
+  // before a new render. All upgrade types share the same point balance.
+  const purchase = useRef({ points: player.prestigePoints, upgrades: prestigeUpgrades });
+  useLayoutEffect(() => {
+    purchase.current = { points: player.prestigePoints, upgrades: prestigeUpgrades };
+  });
+
   const buyPrestigeUpgrade = useCallback(
     (upgradeId: string) => {
       const upgrade = PRESTIGE_UPGRADES.find((u) => u.id === upgradeId);
       if (!upgrade) return;
-      const currentLevel = prestigeUpgrades[upgradeId] || 0;
+      const { points, upgrades } = purchase.current;
+      const currentLevel = upgrades[upgradeId] || 0;
       if (currentLevel >= upgrade.maxLevel) {
         logPush(`${upgrade.name} is already at max level!`);
         return;
       }
       const cost = upgrade.costPer * (currentLevel + 1);
-      if (player.prestigePoints < cost) {
+      if (points < cost) {
         logPush(`Not enough Prestige Points. Need ${cost} PP.`);
         return;
       }
+      purchase.current = { points: points - cost, upgrades: { ...upgrades, [upgradeId]: currentLevel + 1 } };
       setPlayer((p) => ({ ...p, prestigePoints: p.prestigePoints - cost }));
       setPrestigeUpgrades((prev) => {
         const next = { ...prev, [upgradeId]: (prev[upgradeId] || 0) + 1 };
@@ -84,7 +93,7 @@ export function useRebirth({
       });
       logPush(`Upgraded ${upgrade.name} to level ${currentLevel + 1}!`);
     },
-    [player.prestigePoints, prestigeUpgrades, setPlayer, setPrestigeUpgrades, logPush],
+    [setPlayer, setPrestigeUpgrades, logPush],
   );
 
   return { handleRebirth, buyPrestigeUpgrade };
