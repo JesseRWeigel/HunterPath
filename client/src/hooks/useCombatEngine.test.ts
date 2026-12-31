@@ -6,11 +6,13 @@ import { createInitialPlayer } from "@/lib/game/gameLogic";
 import { createInitialStats } from "@/lib/game/statsTracker";
 import type { CombatResult, Gate, Player, RunningState } from "@/lib/game/types";
 import { useCombatEngine } from "./useCombatEngine";
+import { useItemUsage } from "./useItemUsage";
+import type { Daily } from "@/lib/game/types";
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
-function win(hp: number, vit: number, skipIntro = true) {
+function win(hp: number, vit: number, skipIntro = true, keyTest = false) {
   const quest = vi.fn();
   const achievement = vi.fn();
   const music = vi.fn();
@@ -21,7 +23,7 @@ function win(hp: number, vit: number, skipIntro = true) {
   const { result } = renderHook(() => {
     const [player, setPlayer] = useState<Player>(() => {
       const initial = createInitialPlayer();
-      return { ...initial, hp, maxHp: 100, stats: { ...initial.stats, VIT: vit } };
+      return { ...initial, keys: 2, hp, maxHp: 100, stats: { ...initial.stats, VIT: vit } };
     });
     const [gates, setGates] = useState<Gate[]>([gate]);
     const [gold, setGold] = useState(0);
@@ -38,8 +40,28 @@ function win(hp: number, vit: number, skipIntro = true) {
       startSpiritBindingSequence: noop, clearSpiritBindingState: noop, updateStats: noop,
       rest: noop, trackQuestProgress: quest, runAchievementCheck: achievement,
     });
-    return { ...engine, combatResult, stats };
+    const items = useItemUsage({
+      player, setPlayer, playSound: noop, triggerVisualEffect: noop, triggerParticles: noop,
+      addDamageNumber: noop, logPush: noop, inRun: engine.inRun, running,
+      setCombatLog: engine.setCombatLog, daily: { active: false } as Daily,
+      progressDaily: noop, startGate: engine.startGate,
+    });
+    return { ...engine, ...items, player, combatResult, stats };
   });
+  if (keyTest) {
+    const staleKey = result.current.useKey;
+    act(() => { staleKey(); staleKey(); });
+    expect(result.current.player.keys).toBe(1);
+    expect(result.current.bossIntro?.gate.name).toMatch(/^Instant Dungeon:/);
+    expect(quest.mock.calls.filter(([event]) => event === "gate_entered")).toHaveLength(1);
+    act(() => staleKey());
+    expect(result.current.player.keys).toBe(1);
+    act(() => result.current.skipBossIntro());
+    act(() => vi.advanceTimersByTime(100));
+    act(() => staleKey());
+    expect(result.current.player.keys).toBe(1);
+    return { damage: 0, quest, achievement, music };
+  }
   act(() => result.current.startGate(gate));
   if (skipIntro) act(() => result.current.skipBossIntro());
   act(() => vi.advanceTimersByTime(2500));
@@ -71,3 +93,5 @@ it("starts combat once when the boss intro finishes naturally", () => {
   const { music } = win(100, 1000, false);
   expect(music.mock.calls.filter(([track]) => track === "combat_music")).toHaveLength(1);
 });
+
+it("spends exactly one dungeon key for an accepted entry, including batched and stale clicks", () => { win(100, 1000, true, true); });
