@@ -10,9 +10,10 @@ import { useCombatEngine } from "./useCombatEngine";
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
-function win(hp: number, vit: number) {
+function win(hp: number, vit: number, skipIntro = true) {
   const quest = vi.fn();
   const achievement = vi.fn();
+  const music = vi.fn();
   const gate = makeGate(0);
   gate.modifiers = [];
   gate.boss = { ...gate.boss, hp: 1, maxHp: 1, atk: 30, def: 0 };
@@ -30,7 +31,7 @@ function win(hp: number, vit: number) {
     const engine = useCombatEngine({
       player, setPlayer, gates, setGates, gold, setGold, pPower: 1000, prestigeUpgrades: {},
       running, setRunning, combatResult, setCombatResult, setGameStats,
-      playSound: noop, playMusic: noop, logPush: noop, triggerParticles: noop,
+      playSound: noop, playMusic: music, logPush: noop, triggerParticles: noop,
       triggerVisualEffect: noop, addDamageNumber: noop,
       hapticMedium: noop, hapticHeavy: noop, hapticSuccess: noop, hapticWarning: noop,
       hapticRumble: noop, handleLevelGain: noop, queueStoryEvent: noop,
@@ -40,10 +41,11 @@ function win(hp: number, vit: number) {
     return { ...engine, combatResult, stats };
   });
   act(() => result.current.startGate(gate));
-  act(() => result.current.skipBossIntro());
+  if (skipIntro) act(() => result.current.skipBossIntro());
   act(() => vi.advanceTimersByTime(2500));
+  if (!skipIntro) act(() => vi.advanceTimersByTime(2500));
   expect(result.current.combatResult?.victory).toBe(true);
-  return { damage: result.current.combatDamageTakenRef.current, quest, achievement };
+  return { damage: result.current.combatDamageTakenRef.current, quest, achievement, music };
 }
 
 it("does not award a no-damage clear when the boss lands a hit on the winning tick", () => {
@@ -58,4 +60,14 @@ it("counts a damage-free clear even when the hunter entered wounded", () => {
   expect(damage).toBe(0);
   expect(quest).toHaveBeenCalledWith("gate_completed_no_damage");
   expect(achievement).toHaveBeenCalledWith(true);
+});
+
+it("does not restart combat when the original intro timeout fires after a skip", () => {
+  const { music } = win(100, 1000);
+  expect(music.mock.calls.filter(([track]) => track === "combat_music")).toHaveLength(1);
+});
+
+it("starts combat once when the boss intro finishes naturally", () => {
+  const { music } = win(100, 1000, false);
+  expect(music.mock.calls.filter(([track]) => track === "combat_music")).toHaveLength(1);
 });
