@@ -163,3 +163,39 @@ it("does not forfeit a quest set completed by an earlier queued action", () => {
   expect(runAchievementCheck).toHaveBeenCalledTimes(1);
   expect(logPush).not.toHaveBeenCalledWith("Daily quests forfeited.");
 });
+
+it("awards the same daily reputation regardless of the order quests are completed", () => {
+  const today = new Date().toDateString();
+  const quests = generateDailyQuests(1, 42).slice(0, 2).map((quest, index) => ({
+    ...quest, have: 0, need: 1, expReward: index === 0 ? 20 : 80,
+  }));
+  const initial: Daily = {
+    active: true, availableQuests: quests, completedQuests: [], completed: false,
+    penaltyArmed: false, questReputation: 42, lastResetDate: today,
+  };
+
+  function finish(order: number[]) {
+    const handleLevelGain = vi.fn();
+    const { result, unmount } = renderHook(() => {
+      const [daily, setDaily] = useState(initial);
+      const [player, setPlayer] = useState<Player>(createInitialPlayer);
+      const [gold, setGold] = useState(0);
+      return {
+        daily, gold,
+        ...useDailyQuests({ daily, setDaily, player, setPlayer, gold, setGold,
+          logPush: vi.fn(), runAchievementCheck: vi.fn(), handleLevelGain }),
+      };
+    });
+    act(() => result.current.progressDaily(quests[order[0]].id));
+    expect(result.current.daily.questReputation).toBe(42);
+    act(() => result.current.progressDaily(quests[order[1]].id));
+    const final = result.current;
+    expect(final.daily.completed).toBe(true);
+    expect(final.gold).toBe(quests.reduce((total, quest) => total + quest.goldReward, 0));
+    expect(handleLevelGain.mock.calls.flat()).toEqual(order.map(index => quests[index].expReward));
+    unmount();
+    return final.daily.questReputation;
+  }
+
+  expect([finish([0, 1]), finish([1, 0])]).toEqual([52, 52]);
+});
