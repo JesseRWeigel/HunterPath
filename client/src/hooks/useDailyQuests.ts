@@ -215,17 +215,24 @@ export function useDailyQuests({
   function forfeitDaily() {
     if (!daily.active || daily.completed) return;
 
-    setDaily({
-      active: false,
-      availableQuests: [],
-      completedQuests: [],
-      completed: false,
-      penaltyArmed: true,
-      questReputation: daily.questReputation,
-      lastResetDate: daily.lastResetDate ?? new Date().toDateString(),
-    });
+    setDaily((current) => {
+      // Completion (or another forfeit) may already be queued. Never replace
+      // that state with an older snapshot and arm an undeserved penalty.
+      if (!current.active || current.completed || current.lastResetDate !== daily.lastResetDate) {
+        return current;
+      }
 
-    logPush("Daily quests forfeited.");
+      logPush("Daily quests forfeited.");
+      return {
+        active: false,
+        availableQuests: [],
+        completedQuests: [],
+        completed: false,
+        penaltyArmed: true,
+        questReputation: current.questReputation,
+        lastResetDate: current.lastResetDate ?? new Date().toDateString(),
+      };
+    });
   }
 
   function applyPenaltyZone() {

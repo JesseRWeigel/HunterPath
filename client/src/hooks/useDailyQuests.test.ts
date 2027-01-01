@@ -127,3 +127,39 @@ it("ignores queued combat progress after daily quests have been forfeited", () =
   expect(logPush.mock.calls).toEqual([["Daily quests forfeited."]]);
   expect(runAchievementCheck).not.toHaveBeenCalled();
 });
+
+it("does not forfeit a quest set completed by an earlier queued action", () => {
+  const today = new Date().toDateString();
+  const quest = { ...generateDailyQuests(1, 42)[0], have: 0, need: 1, expReward: 50 };
+  const initial: Daily = {
+    active: true, availableQuests: [quest], completedQuests: [], completed: false,
+    penaltyArmed: false, questReputation: 42, lastResetDate: today,
+  };
+  const logPush = vi.fn();
+  const handleLevelGain = vi.fn();
+  const runAchievementCheck = vi.fn();
+  const { result } = renderHook(() => {
+    const [daily, setDaily] = useState(initial);
+    const [player, setPlayer] = useState<Player>(createInitialPlayer);
+    const [gold, setGold] = useState(0);
+    return {
+      daily, gold,
+      ...useDailyQuests({ daily, setDaily, player, setPlayer, gold, setGold, logPush, runAchievementCheck, handleLevelGain }),
+    };
+  });
+
+  act(() => {
+    result.current.progressDaily(quest.id);
+    result.current.forfeitDaily();
+  });
+
+  expect(result.current.daily).toMatchObject({
+    active: true, completed: true, penaltyArmed: false,
+    completedQuests: [quest.id],
+    questReputation: 42 + Math.floor(quest.expReward / 10),
+  });
+  expect(result.current.gold).toBe(quest.goldReward);
+  expect(handleLevelGain).toHaveBeenCalledTimes(1);
+  expect(runAchievementCheck).toHaveBeenCalledTimes(1);
+  expect(logPush).not.toHaveBeenCalledWith("Daily quests forfeited.");
+});
