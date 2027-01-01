@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { HP_RESTORE_FRACTION, MP_RESTORE_FRACTION } from "@/lib/game/levelUpLogic";
 import { playerPower } from "@/lib/game/gameLogic";
 import { generateGatePool } from "@/lib/game/gateSystem";
@@ -164,17 +164,29 @@ export function useLevelUp({
     });
   }
 
+  const allocation = useRef(player);
+  useLayoutEffect(() => { allocation.current = player; }, [player]);
+
   function allocateStatWithFeedback(stat: keyof Player["stats"]) {
-    if (player.points <= 0) return;
+    // Multiple celebration taps can arrive before the next render. Reserve
+    // the point and its resulting stats together, including feedback/history.
+    const current = allocation.current;
+    if (current.points <= 0) return;
+    const next = {
+      ...current,
+      points: current.points - 1,
+      stats: { ...current.stats, [stat]: current.stats[stat] + 1 },
+    };
+    allocation.current = next;
 
     // Trigger visual feedback
     triggerVisualEffect("statAllocation");
 
-    setPlayer((p) => ({
+    setPlayer((p) => p.points > 0 ? ({
       ...p,
       points: p.points - 1,
       stats: { ...p.stats, [stat]: p.stats[stat] + 1 },
-    }));
+    }) : p);
 
     // Play stat allocation sound
     playSound("rune_use"); // Reuse rune sound for stat allocation
@@ -183,12 +195,9 @@ export function useLevelUp({
     setStatHistory((prev) => [
       ...prev,
       {
-        level: player.level,
-        stats: { ...player.stats, [stat]: player.stats[stat] + 1 },
-        power: playerPower({
-          ...player,
-          stats: { ...player.stats, [stat]: player.stats[stat] + 1 },
-        }),
+        level: next.level,
+        stats: next.stats,
+        power: playerPower(next),
         timestamp: new Date().toISOString(),
       },
     ]);
