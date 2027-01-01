@@ -367,10 +367,6 @@ export default function HuntersPath() {
   }, [gameStats]);
 
 
-  // Game time system - advance time every 30 seconds (1 game hour)
-  useGameTime({ setGameTime, setLog, setPlayer });
-
-
   function logPush(msg: string) {
     setLog((l) => [msg, ...l].slice(0, 120));
   }
@@ -386,6 +382,9 @@ export default function HuntersPath() {
     player, setPlayer, setGates, logPush, playSound,
     hapticHeavy, triggerParticles, triggerVisualEffect, runAchievementCheck,
   });
+
+  // Game time uses the same level-up path as other earned XP.
+  useGameTime({ gameTime, setGameTime, setLog, handleLevelGain });
 
   function recordSpiritBinding() {
     setPlayerStats((stats) => ({
