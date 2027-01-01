@@ -538,13 +538,16 @@ export default function HuntersPath() {
   }
 
   function allocate(stat: keyof Player["stats"], amount: number = 1) {
-    if (player.points <= 0) return;
-    const actual = Math.min(amount, player.points);
-    setPlayer((p) => ({
-      ...p,
-      points: p.points - actual,
-      stats: { ...p.stats, [stat]: p.stats[stat] + actual },
-    }));
+    setPlayer((p) => {
+      // React may batch taps; spend only the points still available for this update.
+      const actual = Math.min(amount, p.points);
+      if (actual <= 0) return p;
+      return {
+        ...p,
+        points: p.points - actual,
+        stats: { ...p.stats, [stat]: p.stats[stat] + actual },
+      };
+    });
   }
 
 
