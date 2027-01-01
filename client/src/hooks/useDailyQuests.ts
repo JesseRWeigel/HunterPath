@@ -15,6 +15,7 @@ export function useDailyQuests({
   setGold,
   logPush,
   runAchievementCheck,
+  handleLevelGain,
 }: {
   daily: Daily;
   setDaily: React.Dispatch<React.SetStateAction<Daily>>;
@@ -24,6 +25,7 @@ export function useDailyQuests({
   setGold: React.Dispatch<React.SetStateAction<number>>;
   logPush: (msg: string) => void;
   runAchievementCheck: (noDamageClear?: boolean) => void;
+  handleLevelGain: (addExp: number) => void;
 }) {
   // Real-time daily quest reset system - check every minute
   useEffect(() => {
@@ -166,12 +168,14 @@ export function useDailyQuests({
         // Update player stats
         setPlayer((p) => ({
           ...p,
-          exp: p.exp + totalExpGained,
           points: p.points + bonusStatPoints,
           inv: [...p.inv, ...bonusItems],
         }));
 
         setGold((g) => g + totalGoldGained);
+        // Quest EXP follows combat and training: cross the threshold now, not
+        // on a later unrelated action. Grant the bonus items and points once.
+        handleLevelGain(totalExpGained);
 
         logPush(`All daily quests completed! +${reputationGain} Reputation`);
 
@@ -192,12 +196,12 @@ export function useDailyQuests({
       if (completedQuests.length > 0) {
         setPlayer((p) => ({
           ...p,
-          exp: p.exp + totalExpGained,
           points: p.points + bonusStatPoints,
           inv: [...p.inv, ...bonusItems],
         }));
 
         setGold((g) => g + totalGoldGained);
+        handleLevelGain(totalExpGained);
       }
 
       return {

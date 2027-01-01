@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createInitialPlayer } from "@/lib/game/gameLogic";
+import { generateDailyQuests } from "@/lib/game/questSystem";
 import HuntersPath from "./HuntersPath";
 
 vi.mock("@/hooks/useAudio", () => ({
@@ -311,4 +312,68 @@ it("preserves a valid same-day daily forfeit with empty quest lists", () => {
   render(<HuntersPath />);
 
   expect(localStorage.getItem(key)).toBe(before);
+});
+
+it.each([
+  { lastQuest: false, exp: 95, levelsUp: true },
+  { lastQuest: true, exp: 95, levelsUp: true },
+  { lastQuest: false, exp: 70, levelsUp: false },
+])("applies daily quest EXP through the normal level path ($lastQuest, $exp)", ({ lastQuest, exp, levelsUp }) => {
+  const quests = generateDailyQuests(1, 0);
+  const resource = quests.find((quest) => quest.type === "skill")!;
+  const completed = lastQuest ? quests.filter((quest) => quest.id !== resource.id) : [];
+  const daily = {
+    active: true, completed: false, penaltyArmed: false, questReputation: 0,
+    lastResetDate: new Date().toDateString(),
+    availableQuests: quests.map((quest) => completed.includes(quest) ? { ...quest, have: quest.need } : quest),
+    completedQuests: completed.map((quest) => quest.id),
+  };
+  localStorage.setItem("hunters-path-daily", JSON.stringify(daily));
+  localStorage.setItem("hunters-path-autosave", JSON.stringify({
+    daily,
+    player: {
+      ...createInitialPlayer(), exp, hp: 10, mp: 0,
+      inv: [{ id: "quest-potion", name: "Healing Potion", type: "potion", rarity: "common", quality: 50 }],
+    },
+    gold: 50,
+  }));
+  render(<HuntersPath />);
+  fireEvent.click(screen.getByRole("button", { name: "Combat" }));
+  expect(screen.getByText("Hunter Lv1")).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "Potion (1)" }));
+
+  expect(screen.getByText(`Hunter Lv${levelsUp ? 2 : 1}`)).toBeInTheDocument();
+  if (levelsUp) {
+    expect(screen.getByText("LEVEL UP!")).toBeInTheDocument();
+    expect(screen.getByText("+5 Stat Points Available!")).toBeInTheDocument();
+  } else {
+    expect(screen.queryByText("LEVEL UP!")).not.toBeInTheDocument();
+  }
+  expect(screen.getByText(`₲${50 + resource.goldReward}`)).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Potion (1)" })).not.toBeInTheDocument();
+
+  // Use the normal visibility-change save so experience, quest rewards, and
+  // level stats are verified in the same durable game state.
+  const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+  try {
+    act(() => document.dispatchEvent(new Event("visibilitychange")));
+    const saved = JSON.parse(localStorage.getItem("hunters-path-autosave")!);
+    expect(saved.player).toMatchObject({
+      exp: exp + resource.expReward - (levelsUp ? 100 : 0),
+      level: levelsUp ? 2 : 1,
+      expNext: levelsUp ? 135 : 100,
+      points: levelsUp ? 10 : 5,
+      maxHp: levelsUp ? 110 : 100,
+      maxMp: levelsUp ? 55 : 50,
+      hp: levelsUp ? 66 : 60,
+      mp: levelsUp ? 27 : 15,
+      inv: [],
+    });
+    expect(saved.gold).toBe(50 + resource.goldReward);
+    expect(saved.daily.completed).toBe(lastQuest);
+    expect(saved.daily.completedQuests.filter((id: string) => id === resource.id)).toHaveLength(1);
+  } finally {
+    visibility.mockRestore();
+  }
 });
