@@ -32,7 +32,7 @@ it("does not replace forfeited quests until the next local calendar day", () => 
     const [player, setPlayer] = useState<Player>(createInitialPlayer);
     const [gold, setGold] = useState(0);
     const actions = useDailyQuests({
-      daily, setDaily, player, setPlayer, gold, setGold, logPush, runAchievementCheck,
+      daily, setDaily, player, setPlayer, gold, setGold, logPush, runAchievementCheck, handleLevelGain: vi.fn(),
     });
     return { daily, ...actions };
   });
@@ -81,7 +81,7 @@ it("preserves completed daily quests when asked to forfeit", () => {
     const [gold, setGold] = useState(0);
     const actions = useDailyQuests({
       daily, setDaily, player, setPlayer, gold, setGold, logPush,
-      runAchievementCheck: vi.fn(),
+      runAchievementCheck: vi.fn(), handleLevelGain: vi.fn(),
     });
     return { daily, ...actions };
   });
@@ -110,7 +110,7 @@ it("ignores queued combat progress after daily quests have been forfeited", () =
     const [gold, setGold] = useState(0);
     return {
       daily, player, gold,
-      ...useDailyQuests({ daily, setDaily, player, setPlayer, gold, setGold, logPush, runAchievementCheck }),
+      ...useDailyQuests({ daily, setDaily, player, setPlayer, gold, setGold, logPush, runAchievementCheck, handleLevelGain: vi.fn() }),
     };
   });
 

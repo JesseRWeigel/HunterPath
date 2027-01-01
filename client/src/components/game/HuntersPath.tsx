@@ -409,7 +409,7 @@ export default function HuntersPath() {
     trackQuestProgress, progressDaily, forfeitDaily, applyPenaltyZone,
   } = useDailyQuests({
     daily, setDaily, player, setPlayer, gold, setGold,
-    logPush, runAchievementCheck,
+    logPush, runAchievementCheck, handleLevelGain,
   });
 
   const {
