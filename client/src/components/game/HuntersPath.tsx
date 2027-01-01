@@ -1148,6 +1148,114 @@ export default function HuntersPath() {
     />
   );
 
+  // Both layouts share the reward dialogs, including their dismissal order.
+  const rewardModals = (
+    <>
+      {/* Offline Progress Modal */}
+      {offlineGains?.show && (
+        <Dialog open={true} onOpenChange={() => setOfflineGains(null)}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>⏰ Welcome Back!</DialogTitle>
+              <DialogDescription>
+                You were away for {offlineGains.hours >= 1
+                  ? `${offlineGains.hours.toFixed(1)} hours`
+                  : `${Math.round(offlineGains.hours * 60)} minutes`}.
+                Your spirits kept training while you were gone.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-3 py-4">
+              <div className="bg-green-900/20 border border-green-500/30 p-4 rounded-lg text-center">
+                <p className="text-green-300 mb-2">Offline earnings:</p>
+                <p className="text-2xl font-bold text-blue-400">+{fmt(offlineGains.exp)} EXP</p>
+                <p className="text-2xl font-bold text-yellow-400">+{fmt(offlineGains.gold)} ₲</p>
+              </div>
+              <p className="text-xs text-zinc-400 text-center">
+                Offline progress is capped at 8 hours.
+              </p>
+            </div>
+            <DialogFooter>
+              <button
+                onClick={() => setOfflineGains(null)}
+                className="px-6 py-2 bg-green-600 hover:bg-green-500 text-white rounded font-bold w-full"
+              >
+                Claim & Continue!
+              </button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
+
+      {/* Daily Login Reward Modal — only show after offline gains modal is dismissed */}
+      {loginReward?.show && !offlineGains?.show && (
+        <Dialog open={true} onOpenChange={() => setLoginReward(null)}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Daily Login Reward</DialogTitle>
+              <DialogDescription>
+                Day {loginReward.streak} streak!{" "}
+                {loginReward.streak >= 30 ? "Incredible dedication!" :
+                 loginReward.streak >= 14 ? "Two weeks strong!" :
+                 loginReward.streak >= 7 ? "One week streak!" :
+                 loginReward.streak >= 3 ? "Keep it up!" :
+                 "Welcome back, Hunter!"}
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4 py-4">
+              <div className="bg-yellow-900/20 border border-yellow-500/30 p-4 rounded-lg text-center">
+                <p className="text-2xl font-bold text-yellow-400">+{fmt(loginReward.gold)} &#x20B2;</p>
+                <p className="text-xl font-bold text-blue-400">+{fmt(loginReward.exp)} EXP</p>
+                {loginReward.bonus && (
+                  <p className="text-lg font-bold text-green-400 mt-2">{loginReward.bonus}</p>
+                )}
+              </div>
+
+              {/* 7-day streak tracker */}
+              <div>
+                <p className="text-xs text-zinc-400 mb-2 text-center">Weekly streak</p>
+                <div className="flex justify-center gap-1.5">
+                  {Array.from({ length: 7 }, (_, i) => {
+                    const day = i + 1;
+                    const filled = day <= (loginReward.streak % 7 || (loginReward.streak > 0 ? 7 : 0));
+                    return (
+                      <div
+                        key={day}
+                        className={`w-9 h-9 rounded-lg flex items-center justify-center text-xs font-bold border ${
+                          filled
+                            ? "bg-yellow-600 border-yellow-400 text-white"
+                            : "bg-zinc-800 border-zinc-600 text-zinc-500"
+                        }`}
+                      >
+                        {day}
+                      </div>
+                    );
+                  })}
+                </div>
+                <p className="text-xs text-zinc-400 mt-2 text-center">
+                  Total: {loginReward.streak} day{loginReward.streak !== 1 ? "s" : ""}
+                  {" \u2022 "}Next milestone:{" "}
+                  {loginReward.streak < 3 ? "Day 3 (Key)" :
+                   loginReward.streak < 7 ? "Day 7 (Rune)" :
+                   loginReward.streak < 14 ? "Day 14 (Epic Gear)" :
+                   loginReward.streak < 30 ? "Day 30 (Prestige Points)" :
+                   "Max milestone reached!"}
+                </p>
+              </div>
+            </div>
+            <DialogFooter>
+              <button
+                onClick={() => setLoginReward(null)}
+                className="px-6 py-2 bg-yellow-600 hover:bg-yellow-500 text-white rounded font-bold w-full"
+              >
+                Claim!
+              </button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
+    </>
+  );
+
   // Show recovery before either layout so mobile users can restore progress.
   if (showRecovery) {
     const backupExists = localStorage.getItem("hunters-path-backup") !== null;
@@ -1519,6 +1627,7 @@ export default function HuntersPath() {
             )}
 
             {rebirthModal}
+            {rewardModals}
 
           </>
         }
@@ -3596,108 +3705,7 @@ export default function HuntersPath() {
 
       {rebirthModal}
 
-      {/* Offline Progress Modal */}
-      {offlineGains?.show && (
-        <Dialog open={true} onOpenChange={() => setOfflineGains(null)}>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>⏰ Welcome Back!</DialogTitle>
-              <DialogDescription>
-                You were away for {offlineGains.hours >= 1
-                  ? `${offlineGains.hours.toFixed(1)} hours`
-                  : `${Math.round(offlineGains.hours * 60)} minutes`}.
-                Your spirits kept training while you were gone.
-              </DialogDescription>
-            </DialogHeader>
-            <div className="space-y-3 py-4">
-              <div className="bg-green-900/20 border border-green-500/30 p-4 rounded-lg text-center">
-                <p className="text-green-300 mb-2">Offline earnings:</p>
-                <p className="text-2xl font-bold text-blue-400">+{fmt(offlineGains.exp)} EXP</p>
-                <p className="text-2xl font-bold text-yellow-400">+{fmt(offlineGains.gold)} ₲</p>
-              </div>
-              <p className="text-xs text-zinc-400 text-center">
-                Offline progress is capped at 8 hours.
-              </p>
-            </div>
-            <DialogFooter>
-              <button
-                onClick={() => setOfflineGains(null)}
-                className="px-6 py-2 bg-green-600 hover:bg-green-500 text-white rounded font-bold w-full"
-              >
-                Claim & Continue!
-              </button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
-      )}
-
-      {/* Daily Login Reward Modal — only show after offline gains modal is dismissed */}
-      {loginReward?.show && !offlineGains?.show && (
-        <Dialog open={true} onOpenChange={() => setLoginReward(null)}>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>Daily Login Reward</DialogTitle>
-              <DialogDescription>
-                Day {loginReward.streak} streak!{" "}
-                {loginReward.streak >= 30 ? "Incredible dedication!" :
-                 loginReward.streak >= 14 ? "Two weeks strong!" :
-                 loginReward.streak >= 7 ? "One week streak!" :
-                 loginReward.streak >= 3 ? "Keep it up!" :
-                 "Welcome back, Hunter!"}
-              </DialogDescription>
-            </DialogHeader>
-            <div className="space-y-4 py-4">
-              <div className="bg-yellow-900/20 border border-yellow-500/30 p-4 rounded-lg text-center">
-                <p className="text-2xl font-bold text-yellow-400">+{fmt(loginReward.gold)} &#x20B2;</p>
-                <p className="text-xl font-bold text-blue-400">+{fmt(loginReward.exp)} EXP</p>
-                {loginReward.bonus && (
-                  <p className="text-lg font-bold text-green-400 mt-2">{loginReward.bonus}</p>
-                )}
-              </div>
-
-              {/* 7-day streak tracker */}
-              <div>
-                <p className="text-xs text-zinc-400 mb-2 text-center">Weekly streak</p>
-                <div className="flex justify-center gap-1.5">
-                  {Array.from({ length: 7 }, (_, i) => {
-                    const day = i + 1;
-                    const filled = day <= (loginReward.streak % 7 || (loginReward.streak > 0 ? 7 : 0));
-                    return (
-                      <div
-                        key={day}
-                        className={`w-9 h-9 rounded-lg flex items-center justify-center text-xs font-bold border ${
-                          filled
-                            ? "bg-yellow-600 border-yellow-400 text-white"
-                            : "bg-zinc-800 border-zinc-600 text-zinc-500"
-                        }`}
-                      >
-                        {day}
-                      </div>
-                    );
-                  })}
-                </div>
-                <p className="text-xs text-zinc-400 mt-2 text-center">
-                  Total: {loginReward.streak} day{loginReward.streak !== 1 ? "s" : ""}
-                  {" \u2022 "}Next milestone:{" "}
-                  {loginReward.streak < 3 ? "Day 3 (Key)" :
-                   loginReward.streak < 7 ? "Day 7 (Rune)" :
-                   loginReward.streak < 14 ? "Day 14 (Epic Gear)" :
-                   loginReward.streak < 30 ? "Day 30 (Prestige Points)" :
-                   "Max milestone reached!"}
-                </p>
-              </div>
-            </div>
-            <DialogFooter>
-              <button
-                onClick={() => setLoginReward(null)}
-                className="px-6 py-2 bg-yellow-600 hover:bg-yellow-500 text-white rounded font-bold w-full"
-              >
-                Claim!
-              </button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
-      )}
+      {rewardModals}
 
       {/* Debug Panel */}
       {process.env.NODE_ENV === "development" && showDebugPanel && (
