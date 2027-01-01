@@ -377,3 +377,29 @@ it.each([
     visibility.mockRestore();
   }
 });
+
+it("caps batched mobile stat allocations at the remaining point balance", () => {
+  localStorage.setItem("hunters-path-autosave", JSON.stringify({
+    player: { ...createInitialPlayer(), points: 6 },
+    gold: 50,
+  }));
+  render(<HuntersPath />);
+  fireEvent.click(screen.getByRole("button", { name: /^Manage/ }));
+  const strength = screen.getByRole("button", { name: "Allocate 5 points to STR" });
+  const agility = screen.getByRole("button", { name: "Allocate 5 points to AGI" });
+  act(() => {
+    fireEvent.click(strength);
+    fireEvent.click(agility);
+  });
+
+  const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+  try {
+    act(() => document.dispatchEvent(new Event("visibilitychange")));
+    const saved = JSON.parse(localStorage.getItem("hunters-path-autosave")!);
+    expect(saved.player).toMatchObject({ points: 0, stats: { STR: 10, AGI: 6 } });
+    expect(strength).toBeDisabled();
+    expect(agility).toBeDisabled();
+  } finally {
+    visibility.mockRestore();
+  }
+});
