@@ -442,3 +442,40 @@ it("spends earned points once in the level-up celebration", () => {
     vi.useRealTimers();
   }
 });
+
+it.each([true, false])("shows offline and daily login rewards in order on mobile=%s", (mobile) => {
+  vi.useFakeTimers();
+  vi.stubGlobal("matchMedia", vi.fn(() => ({
+    matches: mobile,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  })));
+  localStorage.removeItem("hunters-path-login-streak");
+  localStorage.setItem("hunters-path-autosave", JSON.stringify({
+    player: createInitialPlayer(),
+    gold: 50,
+    lastSaved: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
+  }));
+
+  try {
+    render(<HuntersPath />);
+    const offline = screen.getByRole("dialog", { name: /Welcome Back!/i });
+    expect(within(offline).getByText("+50 EXP")).toBeInTheDocument();
+    act(() => vi.advanceTimersByTime(1500));
+    expect(screen.queryByRole("dialog", { name: /Daily Login Reward/i })).not.toBeInTheDocument();
+
+    fireEvent.click(within(offline).getByRole("button", { name: /Claim & Continue!/i }));
+    const login = screen.getByRole("dialog", { name: /Daily Login Reward/i });
+    expect(within(login).getByText("+150 EXP")).toBeInTheDocument();
+    fireEvent.click(within(login).getByRole("button", { name: "Claim!" }));
+    expect(screen.queryByRole("dialog", { name: /Daily Login Reward/i })).not.toBeInTheDocument();
+
+    act(() => vi.advanceTimersByTime(1000));
+    const saved = JSON.parse(localStorage.getItem("hunters-path-autosave")!);
+    expect(saved.gold).toBe(151);
+    expect(saved.player.level).toBe(2);
+    expect(saved.player.exp).toBe(100);
+  } finally {
+    vi.useRealTimers();
+  }
+});
