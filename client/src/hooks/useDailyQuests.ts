@@ -162,8 +162,10 @@ export function useDailyQuests({
       );
 
       if (allCompleted && !d.completed) {
-        // Award reputation points
-        const reputationGain = Math.floor(totalExpGained / 10);
+        // Reputation represents the entire completed daily set, independent
+        // of which quest happened to finish last. EXP itself is still
+        // awarded only for quests newly completed by this action.
+        const reputationGain = Math.floor(updatedQuests.reduce((sum, quest) => sum + quest.expReward, 0) / 10);
 
         // Update player stats
         setPlayer((p) => ({
