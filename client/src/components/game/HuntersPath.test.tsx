@@ -403,3 +403,42 @@ it("caps batched mobile stat allocations at the remaining point balance", () => 
     visibility.mockRestore();
   }
 });
+
+it("spends earned points once in the level-up celebration", () => {
+  const quests = generateDailyQuests(1, 0);
+  const daily = {
+    active: true, completed: false, penaltyArmed: false, questReputation: 0,
+    lastResetDate: new Date().toDateString(), availableQuests: quests, completedQuests: [],
+  };
+  localStorage.setItem("hunters-path-daily", JSON.stringify(daily));
+  localStorage.setItem("hunters-path-autosave", JSON.stringify({
+    daily, player: {
+      ...createInitialPlayer(), exp: 95, points: 0,
+      inv: [{ id: "potion", name: "Healing Potion", type: "potion", rarity: "common", quality: 50 }],
+    }, gold: 50,
+  }));
+  vi.useFakeTimers();
+  const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+  try {
+    render(<HuntersPath />);
+    fireEvent.click(screen.getByRole("button", { name: "Combat" }));
+    fireEvent.click(screen.getByRole("button", { name: "Potion (1)" }));
+    expect(screen.getByText("LEVEL UP!")).toBeInTheDocument();
+    act(() => vi.advanceTimersByTime(3000));
+    const heading = screen.getByRole("heading", { name: "Allocate Your Stat Points" });
+    const [strength, agility] = within(heading.parentElement!).getAllByRole("button", { name: "+" });
+    act(() => {
+      for (let i = 0; i < 4; i++) fireEvent.click(strength);
+      fireEvent.click(agility);
+      fireEvent.click(agility);
+    });
+    act(() => document.dispatchEvent(new Event("visibilitychange")));
+    const saved = JSON.parse(localStorage.getItem("hunters-path-autosave")!);
+    expect(saved.player).toMatchObject({ points: 0, stats: { STR: 9, AGI: 6 } });
+    expect(strength).toBeDisabled();
+    expect(agility).toBeDisabled();
+  } finally {
+    visibility.mockRestore();
+    vi.useRealTimers();
+  }
+});
