@@ -136,6 +136,26 @@ describe("bossMechanics", () => {
       expect(result.messages.length).toBeGreaterThan(0);
     });
 
+    it("A-rank Dragon Scales persist and increase at each phase", () => {
+      const boss = initBossMechanics(makeBoss(100, 100), "A");
+      let phase = 0;
+      const sequence = [[1, 100, 1], [2, 74, 1.2], [3, 65, 1.2],
+        [4, 49, 1.4], [5, 33, 1.4], [6, 24, 1.6], [7, 10, 1.6]];
+      for (const [tick, hp, expected] of sequence) {
+        boss.hp = hp;
+        const result = processBossMechanics(boss, tick, phase);
+        const nextPhase = getBossPhase(boss);
+        expect(result.bossDefMult).toBeCloseTo(expected);
+        // The periodic sword dance and transition-only fire remain distinct.
+        expect(result.bossDmgMult).toBeCloseTo((nextPhase > phase ? 1.5 : 1) * (tick % 5 === 0 ? 2 : 1));
+        phase = nextPhase;
+      }
+      const skipped = initBossMechanics(makeBoss(20, 100), "A");
+      expect(processBossMechanics(skipped, 1, 0).bossDefMult).toBeCloseTo(1.6);
+      const fresh = initBossMechanics(makeBoss(100, 100), "A");
+      expect(processBossMechanics(fresh, 1, 0).bossDefMult).toBe(1);
+    });
+
     it("C-rank Shadow Cloak prevents all damage despite the usual minimum", () => {
       vi.spyOn(Math, "random").mockReturnValue(0);
       const boss = initBossMechanics(makeBoss(100, 100), "C");
