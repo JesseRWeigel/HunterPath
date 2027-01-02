@@ -67,6 +67,8 @@ describe("save recovery", () => {
     ["broken JSON", "{"],
     ["empty JSON", ""],
     ["missing player", JSON.stringify({ gold: 123 })],
+    ["zero XP threshold", JSON.stringify({ player: { ...createInitialPlayer(), expNext: 0 } })],
+    ["non-growing XP threshold", JSON.stringify({ player: { ...createInitialPlayer(), expNext: 2 } })],
     [
       "failed migration",
       JSON.stringify({ player: { ...createInitialPlayer(), spirits: {} } }),
@@ -472,6 +474,19 @@ describe("save import preflight", () => {
     expect(localStorage.getItem(AUTOSAVE)).toBe(good);
     expect(localStorage.getItem(SAVE)).toBe(good);
     expect(localStorage.getItem(BACKUP)).toBe(good);
+  });
+
+  it.each([0, -1, 2, null, "100"])("rejects unsafe XP threshold %s before replacing a usable save", async (expNext) => {
+    const good = JSON.stringify({ player: createInitialPlayer(), gold: 123 });
+    const bad = JSON.stringify({ player: { ...createInitialPlayer(), expNext }, gold: 321 });
+    localStorage.setItem(AUTOSAVE, good);
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const alert = vi.spyOn(window, "alert").mockImplementation(() => {});
+    await chooseImport({ [AUTOSAVE]: bad });
+    await waitFor(() => expect(alert.mock.calls.length + confirm.mock.calls.length).toBe(1));
+    expect(alert).toHaveBeenCalledOnce();
+    expect(confirm).not.toHaveBeenCalled();
+    expect(localStorage.getItem(AUTOSAVE)).toBe(good);
   });
 
   it.each([SAVE, BACKUP, CHECKPOINT])("rejects malformed %s even with a valid autosave", async (slot) => {
