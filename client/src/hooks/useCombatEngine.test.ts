@@ -12,7 +12,7 @@ import type { Daily } from "@/lib/game/types";
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
-function win(hp: number, vit: number, skipIntro = true, keyTest = false) {
+function win(hp: number, vit: number, skipIntro = true, keyTest = false, refreshTest = false) {
   const quest = vi.fn();
   const achievement = vi.fn();
   const music = vi.fn();
@@ -26,7 +26,7 @@ function win(hp: number, vit: number, skipIntro = true, keyTest = false) {
       return { ...initial, keys: 2, hp, maxHp: 100, stats: { ...initial.stats, VIT: vit } };
     });
     const [gates, setGates] = useState<Gate[]>([gate]);
-    const [gold, setGold] = useState(0);
+    const [gold, setGold] = useState(refreshTest ? 50 : 0);
     const [running, setRunning] = useState<RunningState | null>(null);
     const [combatResult, setCombatResult] = useState<CombatResult | null>(null);
     const [stats, setGameStats] = useState(createInitialStats);
@@ -46,8 +46,21 @@ function win(hp: number, vit: number, skipIntro = true, keyTest = false) {
       setCombatLog: engine.setCombatLog, daily: { active: false } as Daily,
       progressDaily: noop, startGate: engine.startGate,
     });
-    return { ...engine, ...items, player, combatResult, stats };
+    return { ...engine, ...items, player, combatResult, stats, gold, gates };
   });
+  if (refreshTest) {
+    const refresh = result.current.refreshGates;
+    const cost = result.current.refreshCost;
+    expect(cost).toBeGreaterThan(0);
+    const clicks = Math.floor(50 / cost) + 2;
+    act(() => { for (let i = 0; i < clicks; i++) refresh(); });
+    expect(result.current.gold).toBe(50 % cost);
+    const remainingGates = result.current.gates;
+    act(() => refresh());
+    expect(result.current.gold).toBe(50 % cost);
+    expect(result.current.gates).toBe(remainingGates);
+    return { damage: 0, quest, achievement, music };
+  }
   if (keyTest) {
     const staleKey = result.current.useKey;
     act(() => { staleKey(); staleKey(); });
@@ -95,3 +108,5 @@ it("starts combat once when the boss intro finishes naturally", () => {
 });
 
 it("spends exactly one dungeon key for an accepted entry, including batched and stale clicks", () => { win(100, 1000, true, true); });
+
+it("does not overspend gold on batched or stale gate refresh clicks", () => { win(100, 1000, true, false, true); });

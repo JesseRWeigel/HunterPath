@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { clamp, rand, pick, fmt } from "@/lib/game/gameUtils";
 import { playerPower, spiritUpkeep, calcBindingChance, gainExpGoldFromGate } from "@/lib/game/gameLogic";
 import { RANKS, DUNGEON_MODIFIERS, generateGatePool, rollDrop } from "@/lib/game/gateSystem";
@@ -531,17 +531,24 @@ export function useCombatEngine({
 
   const refreshCost = gateRefreshCost(player.level);
 
-  // Refresh gate pool
+  // Reserve refresh costs immediately, even for multiple clicks before React
+  // commits the new balance. Older callbacks also read the latest committed cost.
+  const refreshState = useRef({ gold, cost: refreshCost, level: player.level, inRun });
+  useLayoutEffect(() => {
+    refreshState.current = { gold, cost: refreshCost, level: player.level, inRun };
+  });
   function refreshGates() {
-    if (inRun) return;
-    const cost = refreshCost;
-    if (gold < cost) {
+    const state = refreshState.current;
+    if (state.inRun) return;
+    const cost = state.cost;
+    if (state.gold < cost) {
       logPush(`Not enough gold. Need ${cost}₲ to refresh gates.`);
       return;
     }
 
+    state.gold -= cost;
     setGold((g) => g - cost);
-    setGates(generateGatePool(player.level));
+    setGates(generateGatePool(state.level));
     logPush(`Gates refreshed! (-${cost}₲)`);
   }
 
