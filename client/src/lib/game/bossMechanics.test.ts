@@ -156,6 +156,20 @@ describe("bossMechanics", () => {
       expect(calcPlayerDamage(100, after.playerDmgMult, boss.def)).toBeGreaterThan(0);
     });
 
+    it("S-rank corruption persists between triggers and resets with a new boss", () => {
+      vi.spyOn(Math, "random").mockReturnValue(0.99);
+      const boss = initBossMechanics(makeBoss(100, 100), "S");
+      for (let tick = 1; tick <= 19; tick++) {
+        const stacks = Math.min(Math.floor(tick / 3), 5);
+        const result = processBossMechanics(boss, tick, 0);
+        expect(result.playerDmgMult).toBeCloseTo(1 - stacks * 0.08);
+        expect(boss.mechanicState!.corruptionStacks).toBe(stacks);
+        expect(result.messages.length).toBe(tick % 3 === 0 ? 1 : 0);
+      }
+      const nextBoss = initBossMechanics(makeBoss(100, 100), "S");
+      expect(processBossMechanics(nextBoss, 1, 0).playerDmgMult).toBe(1);
+    });
+
     it("S-rank corruption stacks up to 5", () => {
       const boss = initBossMechanics(makeBoss(100, 100), "S");
       // Corruption triggers every 3 ticks
