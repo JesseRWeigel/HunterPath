@@ -198,7 +198,7 @@ export function processBossMechanics(
         result.messages.push(pickMsg("dragonfire"));
         break;
       case "dragon_scales":
-        result.bossDefMult *= 1.2;
+        // Announce phase changes; apply the ongoing defense below.
         result.messages.push(pickMsg("dragon_scales"));
         break;
       case "sword_dance":
@@ -234,6 +234,12 @@ export function processBossMechanics(
         break;
       }
     }
+  }
+
+  // Dragon Scales increase defense by 20% of base per phase, not just
+  // on the transition tick. A large hit may skip phases entirely.
+  if (boss.mechanics.some(mechanic => mechanic.id === "dragon_scales")) {
+    result.bossDefMult *= 1 + currentPhase * 0.2;
   }
 
   // Corruption accumulates on periodic triggers, but the stacked debuff
