@@ -1336,6 +1336,7 @@ export default function HuntersPath() {
           if (itemId === "potion") buyPotion();
           else buyUpgrade(itemId as "weapon" | "armor" | "accessory");
         }}
+        onBuyPrestigeUpgrade={buyPrestigeUpgrade}
         onEquipItem={equipItem}
         onUnequipItem={(slot: string) => unequipItem(slot as keyof Equipment)}
         onUseRune={useRune}

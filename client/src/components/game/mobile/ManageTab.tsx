@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { PRESTIGE_UPGRADES } from "@/lib/game/constants";
 
 const STATS = ["STR", "AGI", "INT", "VIT", "LUCK"] as const;
 
@@ -12,6 +13,7 @@ interface ManageTabProps {
   onAllocateStat: (stat: string, amount?: number) => void;
   onTrain: (type: string) => void;
   onBuyItem: (itemId: string) => void;
+  onBuyPrestigeUpgrade: (upgradeId: string) => void;
   onEquipItem: (itemId: string) => void;
   onUnequipItem: (slot: string) => void;
   onUseRune: (itemId: string) => void;
@@ -63,7 +65,7 @@ const SLOT_LABEL: Record<string, string> = {
 export function ManageTab({
   player, gold, prestigeUpgrades,
   soundEnabled, musicEnabled, volume,
-  onAllocateStat, onTrain, onBuyItem,
+  onAllocateStat, onTrain, onBuyItem, onBuyPrestigeUpgrade,
   onEquipItem, onUnequipItem, onUseRune,
   inRun, onSave, onLoad, onRequestRebirth, onReset,
   onSetSoundEnabled, onSetMusicEnabled, onSetVolume,
@@ -244,11 +246,32 @@ export function ManageTab({
         </div>
       </Accordion>
 
-      {/* Prestige Shop — only after first rebirth */}
-      {(player.rebirths ?? 0) > 0 && (
+      {/* Prestige Shop — same upgrades, costs, and limits as desktop. */}
+      {((player.rebirths ?? 0) > 0 || (player.prestigePoints ?? 0) > 0) && (
         <Accordion title={`Prestige Shop  ⚡${player.prestigePoints ?? 0} PP`}>
-          <div className="text-xs text-zinc-500 text-center py-2">
-            Prestige upgrades available here. Check desktop view for full details.
+          <div className="space-y-2">
+            {PRESTIGE_UPGRADES.map(upgrade => {
+              const level = prestigeUpgrades[upgrade.id] || 0;
+              const maxed = level >= upgrade.maxLevel;
+              const cost = upgrade.costPer * (level + 1);
+              return (
+                <div key={upgrade.id} className="flex items-center justify-between gap-2 bg-zinc-900 rounded-lg px-3 py-3">
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-purple-200">{upgrade.name}</p>
+                    <p className="text-xs text-purple-400">Lv {level}/{upgrade.maxLevel}</p>
+                    <p className="text-xs text-zinc-400">{upgrade.description}</p>
+                  </div>
+                  <button
+                    disabled={maxed || (player.prestigePoints ?? 0) < cost}
+                    onClick={() => onBuyPrestigeUpgrade(upgrade.id)}
+                    aria-label={maxed ? `${upgrade.name} max level` : `Buy ${upgrade.name} for ${cost} PP`}
+                    className="shrink-0 rounded-lg bg-violet-700 px-3 py-2 text-xs font-bold text-white active:bg-violet-500 disabled:bg-zinc-800 disabled:text-zinc-500"
+                  >
+                    {maxed ? "MAX" : `${cost} PP`}
+                  </button>
+                </div>
+              );
+            })}
           </div>
         </Accordion>
       )}

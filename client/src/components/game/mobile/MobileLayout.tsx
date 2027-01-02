@@ -39,6 +39,7 @@ export interface MobileLayoutProps {
   onToggleAuto: () => void;
   onTrain: (type: string) => void;
   onBuyItem: (itemId: string) => void;
+  onBuyPrestigeUpgrade: (upgradeId: string) => void;
   onEquipItem: (itemId: string) => void;
   onUnequipItem: (slot: string) => void;
   onUseRune: (itemId: string) => void;
@@ -113,6 +114,7 @@ export function MobileLayout(props: MobileLayoutProps) {
             onAllocateStat={props.onAllocateStat}
             onTrain={props.onTrain}
             onBuyItem={props.onBuyItem}
+            onBuyPrestigeUpgrade={props.onBuyPrestigeUpgrade}
             onEquipItem={props.onEquipItem}
             onUnequipItem={props.onUnequipItem}
             onUseRune={props.onUseRune}

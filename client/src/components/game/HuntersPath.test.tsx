@@ -479,3 +479,30 @@ it.each([true, false])("shows offline and daily login rewards in order on mobile
     vi.useRealTimers();
   }
 });
+
+it.each([0, 1])("lets mobile players with prestige points buy upgrades and saves the exact balance (rebirths=%s)", (rebirths) => {
+  localStorage.setItem("hunters-path-prestige-upgrades", JSON.stringify({ fatigue_resist: 5 }));
+  localStorage.setItem("hunters-path-autosave", JSON.stringify({
+    player: { ...createInitialPlayer(), level: 50, rebirths, prestigePoints: 100 },
+    gold: 50,
+  }));
+  render(<HuntersPath />);
+  fireEvent.click(screen.getByRole("button", { name: /^Manage/ }));
+  fireEvent.click(screen.getByRole("button", { name: /^Prestige Shop/ }));
+  const scholar = () => screen.getByRole("button", { name: /Buy Eternal Scholar/ });
+  expect(scholar()).toHaveAccessibleName("Buy Eternal Scholar for 50 PP");
+  expect(screen.getByRole("button", { name: /Ironwill.*max/i })).toBeDisabled();
+  expect(screen.getByRole("button", { name: /Buy Spirit Whisperer/ })).toBeDisabled();
+  fireEvent.click(scholar());
+  expect(scholar()).toHaveAccessibleName("Buy Eternal Scholar for 100 PP");
+  expect(scholar()).toBeDisabled();
+  expect(screen.getByText("⚡50")).toBeInTheDocument();
+  expect(JSON.parse(localStorage.getItem("hunters-path-prestige-upgrades")!)).toEqual({ fatigue_resist: 5, exp_boost: 1 });
+  const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+  try {
+    act(() => document.dispatchEvent(new Event("visibilitychange")));
+    expect(JSON.parse(localStorage.getItem("hunters-path-autosave")!).player.prestigePoints).toBe(50);
+  } finally {
+    visibility.mockRestore();
+  }
+});
