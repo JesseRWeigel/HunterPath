@@ -218,7 +218,6 @@ export function processBossMechanics(
       case "corruption": {
         const stacks = Math.min((state.corruptionStacks || 0) + 1, 5);
         state.corruptionStacks = stacks;
-        result.playerDmgMult *= (1 - stacks * 0.08);
         result.messages.push(pickMsg("corruption"));
         break;
       }
@@ -237,6 +236,11 @@ export function processBossMechanics(
     }
   }
 
+  // Corruption accumulates on periodic triggers, but the stacked debuff
+  // remains active between them until this fight ends.
+  if (boss.mechanics.some(mechanic => mechanic.id === "corruption")) {
+    result.playerDmgMult *= 1 - (state.corruptionStacks || 0) * 0.08;
+  }
   return result;
 }
 
