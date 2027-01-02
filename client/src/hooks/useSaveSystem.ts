@@ -37,7 +37,13 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function hasImportablePlayer(raw: string): boolean {
   try {
     const save: unknown = JSON.parse(raw);
-    return isRecord(save) && isRecord(save.player);
+    if (!isRecord(save) || !isRecord(save.player)) return false;
+    const { exp, expNext } = save.player;
+    // Progression repeatedly subtracts expNext and multiplies/floors it.
+    // Zero/negative or non-growing thresholds can freeze the game, including
+    // during offline XP calculation before the recovery screen can render.
+    return typeof exp === "number" && Number.isSafeInteger(exp) && exp >= 0 &&
+      typeof expNext === "number" && Number.isSafeInteger(expNext) && expNext >= 3;
   } catch {
     return false;
   }
@@ -451,12 +457,11 @@ export function useSaveSystem({ state, setters, logPush }: UseSaveSystemOptions)
 
   const handleRecoveryBackup = useCallback(() => {
     if (!isCurrentSaveGeneration()) return;
-    const backup = safeParse<any>(BACKUP_KEY);
-    if (!backup || !backup.player) {
+    const raw = localStorage.getItem(BACKUP_KEY);
+    if (raw === null || !hasImportablePlayer(raw)) {
       alert("Backup is also corrupt. Please start fresh.");
       return;
     }
-    const raw = localStorage.getItem(BACKUP_KEY)!;
     localStorage.setItem(AUTOSAVE_KEY, raw);
     canPersist.current = false;
     setShowRecovery(false);
@@ -512,8 +517,8 @@ export function useSaveSystem({ state, setters, logPush }: UseSaveSystemOptions)
         setShowRecovery(true);
         return;
       }
-      if (!gameState || !gameState.player) {
-        console.error("[save-recovery] Autosave missing player data");
+      if (!hasImportablePlayer(raw)) {
+        console.error("[save-recovery] Autosave missing or invalid player progression");
         setShowRecovery(true);
         return;
       }
