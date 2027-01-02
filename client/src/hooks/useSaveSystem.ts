@@ -372,10 +372,20 @@ export function useSaveSystem({ state, setters, logPush }: UseSaveSystemOptions)
         if (!gameState.daily.questReputation) {
           gameState.daily.questReputation = 0;
         }
-        if (
+        // A forfeited daily set intentionally has empty lists. Do not revive
+        // it on manual load; the normal calendar reset will refresh it.
+        const forfeited = gameState.daily.active === false &&
+          gameState.daily.completed === false &&
+          Array.isArray(gameState.daily.availableQuests) &&
+          gameState.daily.availableQuests.length === 0 &&
+          Array.isArray(gameState.daily.completedQuests) &&
+          gameState.daily.completedQuests.length === 0 &&
+          typeof gameState.daily.penaltyArmed === "boolean" &&
+          typeof gameState.daily.lastResetDate === "string";
+        if (!forfeited && (
           !gameState.daily.availableQuests ||
           gameState.daily.availableQuests.length === 0
-        ) {
+        )) {
           gameState.daily.availableQuests = generateDailyQuests(
             gameState.player.level,
             gameState.daily.questReputation

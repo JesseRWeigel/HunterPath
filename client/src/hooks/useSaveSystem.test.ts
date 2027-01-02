@@ -677,3 +677,16 @@ describe("save import preflight", () => {
     expect(localStorage.getItem(AUTOSAVE)).toBe(good);
   });
 });
+
+it.each([true, false])("keeps a same-day forfeited quest set when restoring a manual checkpoint (penalty armed=%s)", (penaltyArmed) => {
+  localStorage.clear();
+  const daily = {
+    active: false, completed: false, penaltyArmed, questReputation: 42,
+    lastResetDate: new Date().toDateString(), availableQuests: [], completedQuests: [],
+  };
+  localStorage.setItem(CHECKPOINT, JSON.stringify({ player: createInitialPlayer(), daily }));
+  const { result, setDaily } = renderSaveSystem();
+  act(() => result.current.loadGame());
+  expect(setDaily).toHaveBeenLastCalledWith(daily);
+  localStorage.clear();
+});
